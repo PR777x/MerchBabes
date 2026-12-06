@@ -1,0 +1,48 @@
+# Firebase App Hosting config. Secret values live in Google Cloud Secret Manager, never in this file.
+# Create each secret once with:  firebase apphosting:secrets:set <name>
+runConfig:
+  minInstances: 0     # scales to zero when idle, so a quiet site costs ~nothing
+  maxInstances: 3
+
+env:
+  - variable: NEXT_PUBLIC_SITE_URL
+    value: https://merchbabes.com
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_OPERATOR_NAME
+    value: MerchBabe
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_CONTACT_EMAIL
+    value: help@merchbabes.com
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_GOVERNING_STATE
+    value: Pennsylvania
+    availability: [BUILD, RUNTIME]
+  - variable: EMAIL_FROM
+    value: MerchBabe <alerts@merchbabes.com>
+    availability: [RUNTIME]
+
+  # Public Supabase values (safe to expose, but kept as secrets so they're set in one place)
+  - variable: NEXT_PUBLIC_SUPABASE_URL
+    secret: supabase-url
+    availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_SUPABASE_ANON_KEY
+    secret: supabase-anon-key
+    availability: [BUILD, RUNTIME]
+
+  # Server-only secrets
+  - variable: SUPABASE_SERVICE_ROLE_KEY
+    secret: supabase-service-role-key
+  - variable: STRIPE_SECRET_KEY
+    secret: stripe-secret-key
+  - variable: STRIPE_WEBHOOK_SECRET
+    secret: stripe-webhook-secret
+  - variable: STRIPE_CONNECT_WEBHOOK_SECRET
+    secret: stripe-connect-webhook-secret
+  - variable: SHIPPO_API_TOKEN
+    secret: shippo-api-token
+  - variable: SHIPPO_WEBHOOK_TOKEN
+    secret: shippo-webhook-token
+  - variable: CRON_SECRET
+    secret: cron-secret
+  - variable: RESEND_API_KEY
+    secret: resend-api-key
