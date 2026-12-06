@@ -1,4 +1,4 @@
-/* MerchBabe · backstage zine. Dark-only by design. */
+/* MerchBabes · backstage zine. Dark-only by design. */
 :root {
   --ink:#0c0c0c; --card:#141414; --muted:#1e1e1e; --fg:#f2f2f0; --paper:#f0eee8;
   --dim:rgba(242,242,240,.66); --faint:rgba(242,242,240,.54); /* faint ≈5.2:1 on ink and card: passes WCAG AA */ --line:rgba(242,242,240,.12); --line2:rgba(242,242,240,.1);

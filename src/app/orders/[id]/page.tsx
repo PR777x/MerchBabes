@@ -76,7 +76,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
             </section>
             <section className="panel">
               <h3>2 · Pay {usd(o.total_cents)}</h3>
-              <p className="dim" style={{ margin: 0 }}>Pay by {fmtWhen(o.pay_by)} or the order cancels. Payment is held by MerchBabe and goes to your hero only after you confirm it arrived.</p>
+              <p className="dim" style={{ margin: 0 }}>Pay by {fmtWhen(o.pay_by)} or the order cancels. Payment is held by MerchBabes and goes to your hero only after you confirm it arrived.</p>
               <div className="row">
                 <form action={startCheckout.bind(null, id)}><SubmitButton pendingText="Opening checkout…">{o.ship_to_masked ? `Pay ${usd(o.total_cents)}` : 'Add your address first'}</SubmitButton></form>
                 <form action={backOut.bind(null, id)}><SubmitButton className="btn danger sm" pendingText="…">Back out</SubmitButton></form>
@@ -99,7 +99,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 <p style={{ margin: 0 }}>From: {shipFrom.name}, {shipFrom.city}, {shipFrom.state} · <Link href="/me#ship-from" style={{ color: 'var(--ember)' }}>change</Link></p>
                 <label className="f"><span>Package</span><select className="inp" id="parcel" name="parcel">{Object.entries(PARCELS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</select></label>
                 <div><SubmitButton pendingText="Buying label…">Buy the cheapest tracked label</SubmitButton></div>
-                <p className="faint" style={{ margin: 0, fontSize: 13 }}>MerchBabe pays for the label. It’s a 4×6 PDF.</p>
+                <p className="faint" style={{ margin: 0, fontSize: 13 }}>MerchBabes pays for the label. It’s a 4×6 PDF.</p>
               </form>}
           </section>}
 

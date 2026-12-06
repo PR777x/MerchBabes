@@ -18,11 +18,12 @@ export async function signInWithEmail(form: FormData) {
 
 export async function signInWithProvider(form: FormData) {
   const provider = String(form.get('provider'));
-  if (provider !== 'google' && provider !== 'apple') back('/login', 'Unknown sign-in method.');
+  // Apple sign-in needs a paid Apple Developer account; add 'apple' here and a button on /login once it's set up.
+  if (provider !== 'google') back('/login', 'Unknown sign-in method.');
   const next = safeNext(form.get('next'));
   const s = await db();
   const { data, error } = await s.auth.signInWithOAuth({ provider, options: { redirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}` } });
-  if (error || !data.url) back('/login', `${provider === 'google' ? 'Google' : 'Apple'} sign-in isn’t set up yet. Use email for now.`);
+  if (error || !data.url) back('/login', 'Google sign-in isn’t available right now. Use the email link instead.');
   redirect(data.url);
 }
 

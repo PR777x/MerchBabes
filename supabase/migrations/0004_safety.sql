@@ -1,4 +1,4 @@
--- MerchBabe · reports and account bans
+-- MerchBabes · reports and account bans
 -- A banned account can't post, offer, claim, message, report, or be part of a new order.
 -- The flag is invisible to clients (profiles uses explicit column grants) and only the service role sets it.
 

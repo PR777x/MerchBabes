@@ -1,6 +1,6 @@
-# MerchBabe · Phase 5a
+# MerchBabes · Phase 5a
 
-The real backend for MerchBabe: accounts, the board, held payments, shipping labels and payouts. Built with Next.js 15, Supabase (Postgres, Auth, Storage), Stripe Connect and Shippo. It deploys to Vercel.
+The real backend for MerchBabes: accounts, the board, held payments, shipping labels and payouts. Built with Next.js 15, Supabase (Postgres, Auth, Storage), Stripe Connect and Shippo. It deploys to Vercel.
 
 > **Status.** The database schema and its access rules pass 47 automated checks against Postgres 16. The app code type-checks under strict TypeScript. The app has **not** been built or run against live Stripe, Shippo or Supabase, because those packages couldn't be installed where it was written. Your first `npm install && npm run build` is the real compile check. Send me any errors.
 
@@ -11,13 +11,13 @@ The real backend for MerchBabe: accounts, the board, held payments, shipping lab
 ```
 Fan accepts a hero's offer        ─┐
   or hero accepts a fan's claim   ─┴─▶ order: awaiting_payment (48 h to pay)
-Fan enters address, pays (Stripe Checkout) ─▶ paid      money sits in MerchBabe's Stripe balance
+Fan enters address, pays (Stripe Checkout) ─▶ paid      money sits in MerchBabes' Stripe balance
 Hero buys label in-app (Shippo)            ─▶ label_created
 Carrier scans / delivers (tracking sync)   ─▶ shipped ─▶ delivered
 Fan taps "It's in my hands"                ─▶ released  item price transferred to the hero
 ```
 
-- **Separate charges and transfers.** The fan pays the platform. The hero's share moves to their Stripe Express account only on release. MerchBabe keeps the trust fee and whatever shipping money the label didn't use.
+- **Separate charges and transfers.** The fan pays the platform. The hero's share moves to their Stripe Express account only on release. MerchBabes keeps the trust fee and whatever shipping money the label didn't use.
 - **Automatic rules** (daily cron, all configurable in `app_settings`):
   - Unpaid after 48 hours: cancelled, and the listing goes back on the board.
   - Paid but not shipped within 7 days: the fan is refunded in full, and an unused label is voided.
@@ -66,7 +66,7 @@ You need accounts on **Supabase**, **Stripe**, **Shippo**, **Vercel** and **GitH
 
 ### Email notifications (optional, recommended)
 1. Sign up at resend.com, verify your domain, and create an API key.
-2. Set `RESEND_API_KEY` and `EMAIL_FROM` (for example `MerchBabe <alerts@yourdomain.com>`).
+2. Set `RESEND_API_KEY` and `EMAIL_FROM` (for example `MerchBabes <alerts@yourdomain.com>`).
 3. People get emailed when: someone offers on their want or claims their drop; their offer or claim is accepted; an order is paid (hero: ship it); a label is bought; the carrier marks it delivered (fan: confirm it); they're paid out; an order is refunded or cancelled; and on new order messages. Admins get disputes, chargebacks, and failed payouts or refunds.
 4. Until you have a domain, Resend's test sender only delivers to your own email.
 
@@ -129,4 +129,4 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 - **International shipping.** US addresses only.
 
 ## Before taking real money
-MerchBabe is the merchant of record: you're responsible for refunds, chargebacks and customer support. Sales tax and payout tax reporting depend on where you and your users are. Stripe Connect can file 1099s for Express accounts once you turn that on, but marketplace sales-tax rules vary by state. This isn't legal or tax advice. Talk to an accountant before switching Stripe to live mode.
+MerchBabes is the merchant of record: you're responsible for refunds, chargebacks and customer support. Sales tax and payout tax reporting depend on where you and your users are. Stripe Connect can file 1099s for Express accounts once you turn that on, but marketplace sales-tax rules vary by state. This isn't legal or tax advice. Talk to an accountant before switching Stripe to live mode.

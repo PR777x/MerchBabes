@@ -71,7 +71,7 @@ export async function startCheckout(orderId: string) {
     line_items: [
       line(`${o.title}${o.size && o.size !== 'None' ? ` (${o.size})` : ''}`, o.item_cents),
       line('Shipping · tracked', o.shipping_cents),
-      line('MerchBabe trust fee', o.fee_cents),
+      line('MerchBabes trust fee', o.fee_cents),
     ],
     metadata: { order_id: o.id },
     payment_intent_data: { transfer_group: o.id, metadata: { order_id: o.id } },

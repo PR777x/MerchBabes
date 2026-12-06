@@ -1,11 +1,11 @@
 import { LegalPage, OPERATOR, CONTACT } from '@/components/Legal';
 
-export const metadata = { title: 'Privacy · MerchBabe' };
+export const metadata = { title: 'Privacy · MerchBabes' };
 
 export default function Privacy() {
   return (
     <LegalPage title="Privacy policy">
-      <p>This explains what {OPERATOR} collects when you use MerchBabe, why, and who else handles it.</p>
+      <p>This explains what {OPERATOR} collects when you use MerchBabes, why, and who else handles it.</p>
       <h2>What we collect</h2>
       <ul>
         <li><b>Account:</b> your email address, and your name and photo if you sign in with Google or Apple.</li>

@@ -15,7 +15,6 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
       <form action={signInWithProvider} className="row">
         <input type="hidden" name="next" value={next} />
         <button className="btn ghost" name="provider" value="google" type="submit">Continue with Google</button>
-        <button className="btn ghost" name="provider" value="apple" type="submit">Continue with Apple</button>
       </form>
       <form action={signInWithEmail} className="panel">
         <input type="hidden" name="next" value={next} />

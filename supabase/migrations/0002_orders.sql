@@ -1,4 +1,4 @@
--- MerchBabe · Phase 5a orders, payments, shipping
+-- MerchBabes · Phase 5a orders, payments, shipping
 -- Funds model (Stripe Connect, separate charges and transfers):
 --   the fan pays the platform -> the order holds the money -> on confirmed delivery
 --   the platform transfers item_cents to the hero's connected account.

@@ -1,4 +1,4 @@
--- MerchBabe · Phase 5a core schema
+-- MerchBabes · Phase 5a core schema
 -- Rule of thumb: clients may create and edit their own listings through RLS.
 -- Anything that moves money or changes an order happens in security-definer
 -- functions (atomic, with row locks) or in server code using the service role.

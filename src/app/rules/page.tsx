@@ -1,6 +1,6 @@
 import { LegalPage } from '@/components/Legal';
 
-export const metadata = { title: 'House rules · MerchBabe' };
+export const metadata = { title: 'House rules · MerchBabes' };
 
 export default function Rules() {
   return (
@@ -9,13 +9,13 @@ export default function Rules() {
       <ol>
         <li><b>Fans post wants.</b> Heroes going to that show offer to grab the item at a price.</li>
         <li><b>Heroes post drops.</b> Fans claim them or make an offer.</li>
-        <li><b>The fan pays through MerchBabe.</b> The money is held, not sent to the hero.</li>
+        <li><b>The fan pays through MerchBabes.</b> The money is held, not sent to the hero.</li>
         <li><b>The hero ships</b> with a tracked label bought in the app.</li>
         <li><b>The fan confirms it arrived</b>, and the hero is paid. If the fan doesn’t confirm or report a problem within 3 days of delivery, the hero is paid automatically.</li>
       </ol>
       <h2>Always</h2>
       <ul>
-        <li>Pay and get paid only through MerchBabe. Asking to pay by Venmo, Cash App, Zelle or anything else outside the app gets accounts suspended, and those payments have no protection.</li>
+        <li>Pay and get paid only through MerchBabes. Asking to pay by Venmo, Cash App, Zelle or anything else outside the app gets accounts suspended, and those payments have no protection.</li>
         <li>Describe items honestly, including size, condition and whether you have it yet.</li>
         <li>Ship within 7 days of payment, or the fan is refunded automatically.</li>
         <li>Keep addresses, phone numbers and payment details out of threads. The app handles them.</li>

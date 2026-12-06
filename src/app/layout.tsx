@@ -12,7 +12,7 @@ const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
-  title: 'MerchBabe',
+  title: 'MerchBabes',
   description: 'Fans grab concert merch for fans. Payment is held until it’s in your hands.',
 };
 
@@ -23,7 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body>
         <header className="top"><div className="wrap">
-          <Link className="logo" href="/"><i />MERCHBABE</Link>
+          <Link className="logo" href="/"><i />MERCHBABES</Link>
           <Link className="btn sm cta-top" href="/wants/new">Post a want</Link>
           <nav className="links" aria-label="Main">
             <Link href="/">The Board</Link>
@@ -37,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </div></header>
         <main>{children}</main>
         <footer className="foot"><div className="wrap row" style={{ justifyContent: 'space-between' }}>
-          <span>MerchBabe · fans grab merch for fans. Payment is held until the fan confirms it arrived.</span>
+          <span>MerchBabes · fans grab merch for fans. Payment is held until the fan confirms it arrived.</span>
           <nav className="row" aria-label="Legal"><Link href="/rules">House rules</Link><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link></nav>
         </div></footer>
       </body>

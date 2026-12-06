@@ -19,7 +19,7 @@ async function send(to: string, n: Note) {
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from, to: [to], subject: oneLine(n.subject),
-      text: `${n.body}\n\n${n.cta}: ${env.siteUrl}${n.path}\n\nMerchBabe · You get these emails for activity on your listings and orders.`,
+      text: `${n.body}\n\n${n.cta}: ${env.siteUrl}${n.path}\n\nMerchBabes · You get these emails for activity on your listings and orders.`,
     }),
     cache: 'no-store',
   });

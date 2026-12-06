@@ -9,7 +9,7 @@ env:
     value: https://merchbabes.com
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_OPERATOR_NAME
-    value: MerchBabe
+    value: MerchBabes
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_CONTACT_EMAIL
     value: help@merchbabes.com
@@ -18,7 +18,7 @@ env:
     value: Pennsylvania
     availability: [BUILD, RUNTIME]
   - variable: EMAIL_FROM
-    value: MerchBabe <alerts@merchbabes.com>
+    value: MerchBabes <alerts@merchbabes.com>
     availability: [RUNTIME]
 
   # Public Supabase values (safe to expose, but kept as secrets so they're set in one place)
