@@ -44,7 +44,7 @@ update app_settings set value = 800 where key = 'fee_bps';  -- 8%
 You need accounts on **Supabase**, **Stripe**, **Shippo**, **Vercel** and **GitHub**. Stay in test mode everywhere until the full flow works.
 
 ### 1. Supabase
-1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`.
+1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`.
 2. **Authentication → Providers**: Email is on by default. Google and Apple are optional and need their own OAuth credentials. The sign-in buttons show a friendly error until they're configured.
 3. **Authentication → URL Configuration**: set the Site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` (plus `http://localhost:3000/auth/callback` for local dev) to the redirect URLs.
 4. Sign in once on the deployed site, then make yourself admin:
@@ -94,7 +94,7 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 8. Trigger the cron by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://YOUR-DOMAIN/api/cron`.
 
 ### Database rule tests
-`supabase/tests/run.sh` runs 47 checks (who can read, write, accept, release and see addresses) against a **throwaway** local Postgres 16. Never run it against your Supabase project: it drops and recreates a database.
+`supabase/tests/run.sh` runs 57 checks (who can read, write, accept, release and see addresses) against a **throwaway** local Postgres 16. Never run it against your Supabase project: it drops and recreates a database.
 
 ---
 
@@ -110,6 +110,10 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 | `src/app/actions/` | Every form submission. Each re-checks who's asking. |
 | `src/app/orders/[id]` | Address, payment, label, confirm, report: one page per order |
 | `/admin` | Disputes, stuck payouts, alerts |
+
+## Safety and legal
+- **Report this listing** on every want and drop. Reports go to `/admin`, where you can remove the listing, suspend the poster (the database then blocks them from posting, messaging, or starting orders, and takes their live listings down), or dismiss it.
+- **Terms, Privacy and House rules** pages are linked in the footer and at sign-in. They're a starting template, not legal advice. Set `NEXT_PUBLIC_OPERATOR_NAME`, `NEXT_PUBLIC_CONTACT_EMAIL` and `NEXT_PUBLIC_GOVERNING_STATE`, and have a lawyer review them before taking real payments.
 
 ## Not in 5a
 - **Shows & Cons, Bands, Venues, venue-pickup preorders**: ported in 5b and 5c. The artifact board keeps running until then.

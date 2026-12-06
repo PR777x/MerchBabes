@@ -1,0 +1,43 @@
+'use server';
+import { requireUser } from '@/lib/supabase/server';
+import { db } from '@/lib/supabase/server';
+import { admin, isAdmin } from '@/lib/supabase/admin';
+import { text } from '@/lib/format';
+import { back, friendly } from './util';
+
+export async function reportTarget(kind: 'want' | 'drop' | 'user', id: string, returnTo: string, form: FormData) {
+  await requireUser(returnTo);
+  const reason = text(form.get('reason'), 600);
+  if (reason.length < 10) back(returnTo, 'Tell the admin what’s wrong, in a sentence or two.');
+  const s = await db();
+  const { error } = await s.from('reports').insert({ target_kind: kind, target_id: id, reason });
+  if (error) back(returnTo, error.code === '23505' ? 'You already reported this. The admin will review it.' : friendly(error));
+  back(returnTo, 'Reported. The board admin will review it.', 'm');
+}
+
+/** Admin: take a listing down, suspend its owner, or dismiss the report. */
+export async function resolveReport(reportId: string, action: 'remove' | 'ban' | 'dismiss') {
+  const user = await requireUser('/admin');
+  if (!(await isAdmin(user.id))) back('/', 'Admins only.');
+  const svc = admin();
+  const { data: r } = await svc.from('reports').select('*').eq('id', reportId).maybeSingle();
+  if (!r) back('/admin', 'Report not found.');
+
+  let owner: string | null = r.target_kind === 'user' ? r.target_id : null;
+  if (r.target_kind === 'want') owner = (await svc.from('wants').select('owner_id').eq('id', r.target_id).maybeSingle()).data?.owner_id ?? null;
+  if (r.target_kind === 'drop') owner = (await svc.from('drops').select('hero_id').eq('id', r.target_id).maybeSingle()).data?.hero_id ?? null;
+
+  if (action === 'remove' && r.target_kind !== 'user') {
+    await svc.from(r.target_kind === 'want' ? 'wants' : 'drops').update({ status: 'removed' }).eq('id', r.target_id);
+  }
+  if (action === 'ban') {
+    if (!owner) back('/admin', 'Couldn’t find who posted this.');
+    if (owner === user.id) back('/admin', 'You can’t suspend your own account.');
+    const { error } = await svc.rpc('ban_user', { p_user: owner });
+    if (error) back('/admin', 'The suspension didn’t save. Try again.');
+  }
+  // Close every open report about the same target.
+  await svc.from('reports').update({ status: action === 'dismiss' ? 'dismissed' : 'actioned', resolved_at: new Date().toISOString() })
+    .eq('target_kind', r.target_kind).eq('target_id', r.target_id).eq('status', 'open');
+  back('/admin', action === 'ban' ? 'Account suspended and its live listings taken down. Check its open orders below.' : action === 'remove' ? 'Listing removed.' : 'Report dismissed.', 'm');
+}

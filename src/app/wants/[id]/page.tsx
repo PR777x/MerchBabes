@@ -7,6 +7,7 @@ import { usd, fmtDate, ago } from '@/lib/format';
 import { Banner, Rep, Stamp } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Thread } from '@/components/Thread';
+import { ReportForm } from '@/components/ReportForm';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -77,6 +78,7 @@ export default async function WantPage({ params, searchParams }: Props) {
             {w.notes && <div className="wide"><span>Notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{w.notes}</b></div>}
           </div>
 
+          {user && !mine && <ReportForm kind="want" id={id} returnTo={path} />}
         </div>
         <Thread kind="want" id={id} userId={user?.id ?? null} returnTo={path} names={names} canPost={canPost} closedNote="Offer to grab this want to join the thread." />
       </div>

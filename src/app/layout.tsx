@@ -36,8 +36,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </nav>
         </div></header>
         <main>{children}</main>
-        <footer className="foot"><div className="wrap">
-          MerchBabe · fans grab merch for fans. Payment is held until the fan confirms it arrived.
+        <footer className="foot"><div className="wrap row" style={{ justifyContent: 'space-between' }}>
+          <span>MerchBabe · fans grab merch for fans. Payment is held until the fan confirms it arrived.</span>
+          <nav className="row" aria-label="Legal"><Link href="/rules">House rules</Link><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link></nav>
         </div></footer>
       </body>
     </html>

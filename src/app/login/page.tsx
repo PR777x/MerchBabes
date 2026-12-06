@@ -22,7 +22,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
         <label className="f"><span>Or get a sign-in link by email</span><input className="inp" id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label>
         <SubmitButton pendingText="Sending…">Email me a link</SubmitButton>
       </form>
-      <p className="faint" style={{ margin: 0, fontSize: 13 }}>New here? Signing in creates your account. There are no demo accounts on the live site.</p>
+      <p className="faint" style={{ margin: 0, fontSize: 13 }}>New here? Signing in creates your account. By continuing you agree to the <a href="/terms">Terms</a>, <a href="/rules">House rules</a> and <a href="/privacy">Privacy policy</a>, and confirm you’re 18 or older.</p>
     </div>
   );
 }

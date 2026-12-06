@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -67,5 +67,19 @@ t "can't delete others' wants" '^$' "$(as $X "delete from wants where id='$W' re
 t "remaining count visible to strangers" '^0$' "$(as $X "select drop_remaining('$D')")"
 t "has_stripe_account true for hero" '^t$' "$(as $H "select has_stripe_account()")"
 t "has_stripe_account false for fan" '^f$' "$(as $A "select has_stripe_account()")"
+t "report a listing" '^$' "$(as $X "insert into reports(reporter_id,target_kind,target_id,reason) values ('$X','drop','$D','Looks like a bootleg shirt')")"
+t "duplicate open report refused" 'duplicate key' "$(as $X "insert into reports(reporter_id,target_kind,target_id,reason) values ('$X','drop','$D','Again, bootleg shirt')")"
+t "reports private to reporter" '^0$' "$(as $A "select count(*) from reports")"
+t "can't read banned flag" 'permission denied' "$(as $A "select banned from profiles")"
+t "can't self-unban" 'permission denied' "$(as $A "update profiles set banned=false where id='$A'")"
+t "client can't ban" 'permission denied' "$(as $A "select ban_user('$H')")"
+svc "select ban_user('$X')" >/dev/null
+t "banned can't post" 'suspended' "$(as $X "insert into wants(owner_id,artist,item) values ('$X','a','b')")"
+t "banned can't message" 'suspended' "$(as $X "insert into messages(thread_kind,thread_id,author_id,body) values ('drop','$D','$X','yo')")"
+t "ban withdrew pending claim" 'withdrawn' "$(svc "select status from claims where id='$C2'")"
+W3=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Mastodon','Tee') returning id")
+O3=$(as $H "insert into offers(want_id,hero_id,price_cents) values ('$W3','$H',3000) returning id")
+$P -c "update profiles set banned=true where id='$H'"
+t "can't start order with banned hero" 'suspended' "$(as $A "select accept_offer('$O3')")"
 
 echo "Done. Any FAIL line above is a broken rule."

@@ -7,6 +7,7 @@ import { usd, fmtDate, ago } from '@/lib/format';
 import { Banner, Rep, Stamp } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Thread } from '@/components/Thread';
+import { ReportForm } from '@/components/ReportForm';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 type Claim = { id: string; fan_id: string; size: string; price_cents: number; note: string; status: string };
@@ -84,6 +85,7 @@ export default async function DropPage({ params, searchParams }: Props) {
             {d.notes && <div className="wide"><span>Proof and notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{d.notes}</b></div>}
           </div>
 
+          {user && !mine && <ReportForm kind="drop" id={id} returnTo={path} />}
         </div>
         <Thread kind="drop" id={id} userId={user?.id ?? null} returnTo={path} names={names} canPost={canPost} closedNote="Claim this drop to join the thread." />
       </div>
