@@ -1,7 +1,7 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createServerClient } from '@supabase/ssr';
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { env } from '@/lib/env';
 
 /** Supabase client acting as the signed-in user. Row-level security applies. */
@@ -10,7 +10,7 @@ export async function db() {
   return createServerClient(env.supabaseUrl, env.supabaseAnonKey, {
     cookies: {
       getAll: () => store.getAll(),
-      setAll: (list) => {
+      setAll: (list: { name: string; value: string; options: CookieOptions }[]) => {
         try { list.forEach(({ name, value, options }) => store.set(name, value, options)); }
         catch { /* called from a Server Component; middleware refreshes the session */ }
       },
