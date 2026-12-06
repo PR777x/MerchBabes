@@ -1,0 +1,33 @@
+'use server';
+import { redirect } from 'next/navigation';
+import { db } from '@/lib/supabase/server';
+import { env } from '@/lib/env';
+import { back } from './util';
+
+const safeNext = (v: FormDataEntryValue | null) => { const s = String(v ?? '/'); return s.startsWith('/') && !s.startsWith('//') ? s : '/'; };
+
+export async function signInWithEmail(form: FormData) {
+  const email = String(form.get('email') ?? '').trim();
+  const next = safeNext(form.get('next'));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(`/login?next=${encodeURIComponent(next)}`, 'Enter a valid email address.');
+  const s = await db();
+  const { error } = await s.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}` } });
+  if (error) back(`/login?next=${encodeURIComponent(next)}`, 'We couldn’t send the link. Wait a minute and try again.');
+  back(`/login?next=${encodeURIComponent(next)}`, `Check ${email} for a sign-in link.`, 'm');
+}
+
+export async function signInWithProvider(form: FormData) {
+  const provider = String(form.get('provider'));
+  if (provider !== 'google' && provider !== 'apple') back('/login', 'Unknown sign-in method.');
+  const next = safeNext(form.get('next'));
+  const s = await db();
+  const { data, error } = await s.auth.signInWithOAuth({ provider, options: { redirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}` } });
+  if (error || !data.url) back('/login', `${provider === 'google' ? 'Google' : 'Apple'} sign-in isn’t set up yet. Use email for now.`);
+  redirect(data.url);
+}
+
+export async function signOut() {
+  const s = await db();
+  await s.auth.signOut();
+  redirect('/');
+}

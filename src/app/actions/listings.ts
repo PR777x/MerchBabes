@@ -1,0 +1,155 @@
+'use server';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { db, requireUser } from '@/lib/supabase/server';
+import { uploadPhoto } from '@/lib/photos';
+import { text, toCents } from '@/lib/format';
+import { back, friendly } from './util';
+
+const SIZES = ['None','XXS','XS','S','M','L','XL','2XL','3XL','4XL','One Size','Custom'];
+const date = (v: FormDataEntryValue | null) => { const s = String(v ?? ''); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
+
+// ---------- wants ----------
+export async function postWant(form: FormData) {
+  const user = await requireUser('/wants/new');
+  const artist = text(form.get('artist'), 80), item = text(form.get('item'), 120);
+  if (!artist || !item) back('/wants/new', 'Add the artist and the item.');
+  const maxRaw = String(form.get('max') ?? '').trim();
+  const max = maxRaw ? toCents(maxRaw) : null;
+  if (maxRaw && !max) back('/wants/new', 'Enter the bounty as a dollar amount, like 85.');
+  const size = SIZES.includes(String(form.get('size'))) ? String(form.get('size')) : 'None';
+  const s = await db();
+  let photo: string | null = null;
+  try { photo = await uploadPhoto(s, user.id, form.get('photo')); } catch (e) { back('/wants/new', (e as Error).message); }
+  const { data, error } = await s.from('wants').insert({
+    owner_id: user.id, artist, item, size, max_cents: max,
+    show_name: text(form.get('show'), 100), show_date: date(form.get('date')),
+    venue: text(form.get('venue'), 100), city: text(form.get('city'), 60), notes: text(form.get('notes'), 600), photo_url: photo,
+  }).select('id').single();
+  if (error) back('/wants/new', friendly(error));
+  revalidatePath('/');
+  redirect(`/wants/${data.id}?m=${encodeURIComponent('Your want is on the board.')}`);
+}
+
+export async function setWantStatus(wantId: string, status: 'open' | 'cancelled') {
+  await requireUser(`/wants/${wantId}`);
+  const s = await db();
+  const { error } = await s.from('wants').update({ status }).eq('id', wantId);
+  if (error) back(`/wants/${wantId}`, friendly(error));
+  back(`/wants/${wantId}`, status === 'open' ? 'Want reopened.' : 'Want cancelled.', 'm');
+}
+
+export async function makeOffer(wantId: string, form: FormData) {
+  const user = await requireUser(`/wants/${wantId}`);
+  const price = toCents(form.get('price'));
+  if (!price) back(`/wants/${wantId}`, 'Enter your price as a dollar amount.');
+  const s = await db();
+  const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
+  if (!me?.payouts_ready) back(`/me`, 'Set up payouts before you offer to grab. That’s how you get paid.');
+  const { error } = await s.from('offers').insert({ want_id: wantId, hero_id: user.id, price_cents: price, note: text(form.get('note'), 200) });
+  if (error) back(`/wants/${wantId}`, error.code === '23505' ? 'You already have an offer on this want.' : friendly(error));
+  back(`/wants/${wantId}`, 'Offer sent. The fan will see it now.', 'm');
+}
+
+export async function setOfferStatus(wantId: string, offerId: string, status: 'withdrawn' | 'declined') {
+  await requireUser(`/wants/${wantId}`);
+  const s = await db();
+  const { data, error } = await s.from('offers').update({ status }).eq('id', offerId).select('id').maybeSingle();
+  if (error || !data) back(`/wants/${wantId}`, friendly(error, 'That offer can’t be changed anymore.'));
+  back(`/wants/${wantId}`, status === 'withdrawn' ? 'Offer withdrawn.' : 'Offer declined.', 'm');
+}
+
+export async function acceptOffer(wantId: string, offerId: string) {
+  await requireUser(`/wants/${wantId}`);
+  const s = await db();
+  const { data: orderId, error } = await s.rpc('accept_offer', { p_offer: offerId });
+  if (error) back(`/wants/${wantId}`, friendly(error));
+  redirect(`/orders/${orderId}?m=${encodeURIComponent('Hero locked in. Add your shipping address and pay to start the run.')}`);
+}
+
+// ---------- drops ----------
+export async function postDrop(form: FormData) {
+  const user = await requireUser('/drops/new');
+  const artist = text(form.get('artist'), 80), item = text(form.get('item'), 120);
+  const price = toCents(form.get('price'));
+  const qty = Math.min(50, Math.max(1, parseInt(String(form.get('qty') ?? '1'), 10) || 1));
+  if (!artist || !item) back('/drops/new', 'Add the artist and the item.');
+  if (!price) back('/drops/new', 'Set a price as a dollar amount.');
+  const s = await db();
+  const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
+  if (!me?.payouts_ready) back('/me', 'Set up payouts before you post a drop. That’s how you get paid.');
+  const photos: string[] = [];
+  try {
+    for (const f of form.getAll('photos').slice(0, 3)) { const url = await uploadPhoto(s, user.id, f); if (url) photos.push(url); }
+  } catch (e) { back('/drops/new', (e as Error).message); }
+  const sizes = form.getAll('sizes').map(String).filter((x) => SIZES.includes(x)).slice(0, 12);
+  const { data, error } = await s.from('drops').insert({
+    hero_id: user.id, availability: form.get('availability') === 'in_hand' ? 'in_hand' : 'planned',
+    artist, item, price_cents: price, qty, accept_offers: form.get('accept_offers') === 'on', sizes,
+    show_name: text(form.get('show'), 100), show_date: date(form.get('date')),
+    venue: text(form.get('venue'), 100), city: text(form.get('city'), 60), notes: text(form.get('notes'), 600), photo_urls: photos,
+  }).select('id').single();
+  if (error) back('/drops/new', friendly(error));
+  revalidatePath('/');
+  redirect(`/drops/${data.id}?m=${encodeURIComponent('Your drop is live.')}`);
+}
+
+export async function setDropStatus(dropId: string, status: 'available' | 'closed') {
+  await requireUser(`/drops/${dropId}`);
+  const s = await db();
+  const { error } = await s.from('drops').update({ status }).eq('id', dropId);
+  if (error) back(`/drops/${dropId}`, friendly(error));
+  back(`/drops/${dropId}`, status === 'closed' ? 'Drop closed.' : 'Drop reopened.', 'm');
+}
+
+export async function claimDrop(dropId: string, form: FormData) {
+  const user = await requireUser(`/drops/${dropId}`);
+  const s = await db();
+  const { data: d } = await s.from('drops').select('price_cents,accept_offers').eq('id', dropId).maybeSingle();
+  if (!d) back('/', 'That drop isn’t available.');
+  const price = d.accept_offers ? toCents(form.get('price')) : d.price_cents;
+  if (!price) back(`/drops/${dropId}`, 'Enter your price as a dollar amount.');
+  const { error } = await s.from('claims').insert({ drop_id: dropId, fan_id: user.id, size: text(form.get('size'), 12), price_cents: price, note: text(form.get('note'), 200) });
+  if (error) back(`/drops/${dropId}`, error.code === '23505' ? 'You already have a claim on this drop.' : friendly(error, 'That claim wasn’t accepted. Check the size and price.'));
+  back(`/drops/${dropId}`, 'Claim sent. The hero will see it now.', 'm');
+}
+
+export async function setClaimStatus(dropId: string, claimId: string, status: 'withdrawn' | 'declined') {
+  await requireUser(`/drops/${dropId}`);
+  const s = await db();
+  const { data, error } = await s.from('claims').update({ status }).eq('id', claimId).select('id').maybeSingle();
+  if (error || !data) back(`/drops/${dropId}`, friendly(error, 'That claim can’t be changed anymore.'));
+  back(`/drops/${dropId}`, status === 'withdrawn' ? 'Claim withdrawn.' : 'Claim declined.', 'm');
+}
+
+export async function acceptClaim(dropId: string, claimId: string) {
+  await requireUser(`/drops/${dropId}`);
+  const s = await db();
+  const { data: orderId, error } = await s.rpc('accept_claim', { p_claim: claimId });
+  if (error) back(`/drops/${dropId}`, friendly(error));
+  redirect(`/orders/${orderId}?m=${encodeURIComponent('Reserved. The fan has 48 hours to pay.')}`);
+}
+
+// ---------- threads ----------
+export async function postMessage(kind: 'want' | 'drop' | 'order', threadId: string, returnTo: string, form: FormData) {
+  const user = await requireUser(returnTo);
+  const body = text(form.get('body'), 600);
+  if (!body) back(returnTo, 'Write a message first.');
+  const s = await db();
+  const { error } = await s.from('messages').insert({ thread_kind: kind, thread_id: threadId, author_id: user.id, body });
+  if (error) back(returnTo, friendly(error, 'Only people on this listing can post in its thread.'));
+  redirect(returnTo + '#thread');
+}
+
+// ---------- profile ----------
+export async function updateProfile(form: FormData) {
+  const user = await requireUser('/me');
+  const handle = String(form.get('handle') ?? '').trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,24}$/.test(handle)) back('/me', 'Handles are 3–24 characters: letters, numbers and underscores.');
+  const s = await db();
+  const { error } = await s.from('profiles').update({
+    handle, display_name: text(form.get('display_name'), 60), bio: text(form.get('bio'), 200), home_metro: text(form.get('home_metro'), 60),
+  }).eq('id', user.id);
+  if (error) back('/me', error.code === '23505' ? 'That handle is taken.' : friendly(error));
+  back('/me', 'Profile saved.', 'm');
+}

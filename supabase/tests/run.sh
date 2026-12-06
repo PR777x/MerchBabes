@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Runs the access-rule and order-flow checks against a THROWAWAY local Postgres 16+.
+# Never point this at your Supabase project: it drops and recreates the database "t".
+#   PGHOST=/tmp PGUSER=postgres bash supabase/tests/run.sh
+cd "$(dirname "$0")"
+S=..
+P0="psql -X -q -v ON_ERROR_STOP=1"
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && echo MIGRATIONS-OK || exit 1
+P="psql -X -q -t -A -d t"
+A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
+pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
+as(){ local who=$1; shift; $P -c "set role authenticated; set request.jwt.claim.sub='$who';" -c "$*" 2>&1 | pick; }
+svc(){ $P -c "set role service_role;" -c "$*" 2>&1 | pick; }
+t(){ if echo "$3" | grep -qE "$2"; then echo "PASS  $1"; else echo "FAIL  $1 -> $3"; fi; }
+$P -c "insert into auth.users(id,email,raw_user_meta_data) values ('$A','a@x','{\"full_name\":\"Fan A\"}'),('$H','h@x','{}'),('$X','x@x','{}')"
+t "signup creates profile" '^3$' "$($P -c 'select count(*) from profiles')"
+W=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Ghost','Tour tee') returning id"); t "fan posts want" '^[0-9a-f-]{36}$' "$W"
+t "can't post as someone else" 'row-level' "$(as $A "insert into wants(owner_id,artist,item) values ('$H','x','y')")"
+t "fan can't offer on own want" 'row-level' "$(as $A "insert into offers(want_id,hero_id,price_cents) values ('$W','$A',5000)")"
+O=$(as $H "insert into offers(want_id,hero_id,price_cents) values ('$W','$H',5000) returning id"); t "hero offers" '^[0-9a-f-]{36}$' "$O"
+t "stranger can't see offer" '^$' "$(as $X "select id from offers")"
+t "fan sees offer" "$O" "$(as $A "select id from offers")"
+t "accept blocked until payouts ready" 'payouts' "$(as $A "select accept_offer('$O')")"
+$P -c "update profiles set payouts_ready=true, stripe_account_id='acct_h' where id='$H'"
+t "stranger can't accept" 'Only the fan' "$(as $X "select accept_offer('$O')")"
+ORD=$(as $A "select accept_offer('$O')"); t "fan accepts -> order" '^[0-9a-f-]{36}$' "$ORD"
+t "want now claimed" 'claimed' "$(svc "select status from wants where id='$W'")"
+t "fees applied" '^5000\|850\|250\|6100$' "$(svc "select item_cents||'|'||shipping_cents||'|'||fee_cents||'|'||total_cents from orders where id='$ORD'")"
+t "double accept refused" 'no longer open' "$(as $A "select accept_offer('$O')")"
+t "fan can't mark claimed want fulfilled" '^$' "$(as $A "update wants set status='fulfilled' where id='$W' returning id")"
+t "fan can't write orders" 'permission denied' "$(as $A "update orders set status='released' where id='$ORD'")"
+t "fan can't read real addresses" 'permission denied' "$(as $A "select * from order_addresses")"
+t "stranger can't see order" '^$' "$(as $X "select id from orders")"
+t "hero sees order" "$ORD" "$(as $H "select id from orders")"
+t "stripe id hidden" 'permission denied' "$(as $A "select stripe_account_id from profiles")"
+t "can't self-promote to admin" 'permission denied' "$(as $A "update profiles set is_admin=true where id='$A'")"
+t "can't set own payouts flag" 'permission denied' "$(as $H "update profiles set payouts_ready=true where id='$H'")"
+t "client can't close orders" 'permission denied' "$(as $A "select close_order('$ORD','refunded')")"
+t "stranger can't post in want thread" 'row-level' "$(as $X "insert into messages(thread_kind,thread_id,author_id,body) values ('want','$W','$X','hi')")"
+t "hero posts in want thread" '^$' "$(as $H "insert into messages(thread_kind,thread_id,author_id,body) values ('want','$W','$H','grabbing it')")"
+t "stranger can't read thread" '^0$' "$(as $X "select count(*) from messages")"
+svc "update orders set status='paid' where id='$ORD'" >/dev/null
+t "cancel refused once paid" 'no longer awaiting' "$(svc "select close_order('$ORD','cancelled')")"
+t "refund close requires refunding state" 'not being refunded' "$(svc "select close_order('$ORD','refunded')")"
+svc "update orders set status='awaiting_payment' where id='$ORD'" >/dev/null
+svc "select close_order('$ORD','cancelled')" >/dev/null
+t "close is idempotent" '^$' "$(svc "select close_order('$ORD','cancelled')")" 
+t "cancel reopens want + declines offer" 'open\|declined\|cancelled' "$(svc "select w.status||'|'||o.status||'|'||r.status from wants w, offers o, orders r where w.id='$W' and o.id='$O' and r.id='$ORD'")"
+D=$(as $H "insert into drops(hero_id,availability,artist,item,price_cents,qty,accept_offers,sizes) values ('$H','in_hand','Gojira','Tee',4000,1,false,'{M,L}') returning id"); t "hero posts drop" '^[0-9a-f-]{36}$' "$D"
+t "claim below price refused (offers off)" 'row-level' "$(as $A "insert into claims(drop_id,fan_id,size,price_cents) values ('$D','$A','M',3000)")"
+t "claim with unlisted size refused" 'row-level' "$(as $A "insert into claims(drop_id,fan_id,size,price_cents) values ('$D','$A','XL',4000)")"
+C1=$(as $A "insert into claims(drop_id,fan_id,size,price_cents) values ('$D','$A','M',4000) returning id")
+C2=$(as $X "insert into claims(drop_id,fan_id,size,price_cents) values ('$D','$X','L',4000) returning id")
+t "fan can't accept claim" 'Only the hero' "$(as $A "select accept_claim('$C1')")"
+O2=$(as $H "select accept_claim('$C1')"); t "hero accepts claim" '^[0-9a-f-]{36}$' "$O2"
+t "oversell blocked" 'None left' "$(as $H "select accept_claim('$C2')")"
+svc "update orders set status='releasing' where id='$O2'" >/dev/null; svc "select mark_released('$O2','tr_1')" >/dev/null
+t "release records transfer" 'released\|tr_1' "$(svc "select status||'|'||transfer_id from orders where id='$O2'")"
+t "reputation +3 hero / +2 fan" '^3\|2$' "$(as $X "select (select hero_points from reputation where id='$H')||'|'||(select fan_points from reputation where id='$A')")"
+t "client can't mark released" 'permission denied' "$(as $H "select mark_released('$O2','x')")"
+t "ship-from is own-only" 'row-level' "$(as $H "insert into ship_from(owner_id,name,street1,city,state,zip) values ('$A','x','1 St','Phila','PA','19103')")"
+t "clients can't change fees" 'permission denied' "$(as $A "update app_settings set value=0 where key='fee_cents'")"
+t "fees readable" '^250$' "$(as $A "select value from app_settings where key='fee_cents'")"
+t "signed-out can't see orders" '^0$' "$($P -c "set role anon;" -c "select count(*) from orders" 2>&1 | tail -1)"
+t "signed-out can't post" 'row-level|permission' "$($P -c "set role anon;" -c "insert into wants(owner_id,artist,item) values ('$A','x','y')" 2>&1 | grep ERROR | head -1)"
+t "can't delete others' wants" '^$' "$(as $X "delete from wants where id='$W' returning id")"
+t "remaining count visible to strangers" '^0$' "$(as $X "select drop_remaining('$D')")"
+t "has_stripe_account true for hero" '^t$' "$(as $H "select has_stripe_account()")"
+t "has_stripe_account false for fan" '^f$' "$(as $A "select has_stripe_account()")"
+
+echo "Done. Any FAIL line above is a broken rule."

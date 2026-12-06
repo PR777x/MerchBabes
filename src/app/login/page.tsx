@@ -1,0 +1,28 @@
+import { redirect } from 'next/navigation';
+import { currentUser } from '@/lib/supabase/server';
+import { signInWithEmail, signInWithProvider } from '@/app/actions/auth';
+import { Banner } from '@/components/ui';
+import { SubmitButton } from '@/components/SubmitButton';
+
+export default async function Login({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const next = typeof sp.next === 'string' ? sp.next : '/';
+  if (await currentUser()) redirect(next.startsWith('/') ? next : '/');
+  return (
+    <div className="wrap page" style={{ maxWidth: 520 }}>
+      <h1>Sign in</h1>
+      <Banner sp={sp} />
+      <form action={signInWithProvider} className="row">
+        <input type="hidden" name="next" value={next} />
+        <button className="btn ghost" name="provider" value="google" type="submit">Continue with Google</button>
+        <button className="btn ghost" name="provider" value="apple" type="submit">Continue with Apple</button>
+      </form>
+      <form action={signInWithEmail} className="panel">
+        <input type="hidden" name="next" value={next} />
+        <label className="f"><span>Or get a sign-in link by email</span><input className="inp" id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label>
+        <SubmitButton pendingText="Sending…">Email me a link</SubmitButton>
+      </form>
+      <p className="faint" style={{ margin: 0, fontSize: 13 }}>New here? Signing in creates your account. There are no demo accounts on the live site.</p>
+    </div>
+  );
+}

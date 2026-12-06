@@ -1,0 +1,135 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { db, requireUser } from '@/lib/supabase/server';
+import { people } from '@/lib/people';
+import { backOut, buyLabel, confirmDelivery, reportProblem, saveShipFrom, saveShipTo, startCheckout } from '@/app/actions/orders';
+import { PARCELS } from '@/lib/shippo';
+import { usd, fmtWhen } from '@/lib/format';
+import { AddressFields, Banner, Rep, Stamp } from '@/components/ui';
+import { SubmitButton } from '@/components/SubmitButton';
+import { Thread } from '@/components/Thread';
+import type { Order } from '@/lib/types';
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+const STEPS = ['Payment', 'Label', 'In transit', 'Delivered', 'Complete'];
+const stepOf: Record<string, number> = { awaiting_payment: 0, paid: 1, label_created: 2, shipped: 3, delivered: 4, releasing: 4, released: 5 };
+
+export default async function OrderPage({ params, searchParams }: Props) {
+  const { id } = await params;
+  const user = await requireUser(`/orders/${id}`);
+  const sp = await searchParams;
+  const s = await db();
+  const { data } = await s.from('orders').select('*').eq('id', id).maybeSingle();
+  if (!data) notFound();
+  const o = data as Order;
+  const isBuyer = o.buyer_id === user.id, isSeller = o.seller_id === user.id;
+  const [{ names, rep }, { data: settings }, { data: shipFrom }, { data: events }] = await Promise.all([
+    people([o.buyer_id, o.seller_id]),
+    s.from('app_settings').select('key,value'),
+    isSeller ? s.from('ship_from').select('*').eq('owner_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+    s.from('order_events').select('type,created_at').eq('order_id', id).order('created_at'),
+  ]);
+  const cfg = Object.fromEntries(((settings ?? []) as { key: string; value: number }[]).map((r) => [r.key, r.value]));
+  const step = stepOf[o.status] ?? -1;
+  const path = `/orders/${id}`;
+  const autoRelease = o.delivered_at ? new Date(new Date(o.delivered_at).getTime() + (cfg.auto_release_days ?? 3) * 86400e3).toISOString() : null;
+  const shipBy = o.paid_at ? new Date(new Date(o.paid_at).getTime() + (cfg.ship_window_days ?? 7) * 86400e3).toISOString() : null;
+  const open = !['released', 'refunded', 'cancelled'].includes(o.status);
+
+  const report = (
+    <details><summary className="mono dim" style={{ cursor: 'pointer' }}>Report a problem</summary>
+      <form action={reportProblem.bind(null, id)} style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+        <textarea className="inp" id="reason" name="reason" maxLength={600} required placeholder="Wrong size, damaged, never arrived…" />
+        <div><SubmitButton className="btn danger sm" pendingText="Reporting…">Freeze payment and report</SubmitButton></div>
+      </form></details>
+  );
+
+  return (
+    <div className="wrap page">
+      <Link className="mono faint" href="/orders" style={{ textDecoration: 'none' }}>← Orders</Link>
+      <Banner sp={sp} />
+      <div className="sheet">
+        <div style={{ display: 'grid', gap: 18 }}>
+          <div className="row"><Stamp s={o.status} /><span className="mono faint">{isBuyer ? `You’re buying from ${names[o.seller_id]}` : `You’re selling to ${names[o.buyer_id]}`}</span><Rep points={isBuyer ? rep[o.seller_id]?.hero ?? 0 : rep[o.buyer_id]?.fan ?? 0} /></div>
+          <h1 style={{ fontSize: 'clamp(36px,6vw,64px)' }}>{o.title}</h1>
+          {step >= 0 && <ol className="steps">{STEPS.map((t, i) => <li key={t} className={i < step || o.status === 'released' ? 'done' : i === step ? 'now' : ''}>{i < step || o.status === 'released' ? '✓ ' : ''}{t}</li>)}</ol>}
+
+          <section className="panel">
+            <table className="receipt"><tbody>
+              <tr><td>Item{o.size && o.size !== 'None' ? ` · ${o.size}` : ''}</td><td>{usd(o.item_cents)}</td></tr>
+              {isBuyer ? <>
+                <tr><td>Shipping · tracked</td><td>{usd(o.shipping_cents)}</td></tr>
+                <tr><td>Trust fee</td><td>{usd(o.fee_cents)}</td></tr>
+                <tr className="total"><td>Total</td><td>{usd(o.total_cents)}</td></tr>
+              </> : <tr className="total"><td>You receive</td><td>{usd(o.item_cents)}</td></tr>}
+            </tbody></table>
+          </section>
+
+          {/* ----- what to do next ----- */}
+          {isBuyer && o.status === 'awaiting_payment' && <>
+            <section className="panel">
+              <h3>1 · Where should it go?</h3>
+              <div className="notice"><b>Your hero will see this address on the shipping label they print.</b> It never appears on the board or in threads. If you’d rather not share your home address, use a PO box or work address.</div>
+              {o.ship_to_masked && <p style={{ margin: 0 }}>Saved: <b>{o.ship_to_masked}</b>. Submit again to change it.</p>}
+              <form action={saveShipTo.bind(null, id)} style={{ display: 'grid', gap: 12 }}><AddressFields prefix="to-" /><div><SubmitButton className="btn ghost" pendingText="Saving…">Save address</SubmitButton></div></form>
+            </section>
+            <section className="panel">
+              <h3>2 · Pay {usd(o.total_cents)}</h3>
+              <p className="dim" style={{ margin: 0 }}>Pay by {fmtWhen(o.pay_by)} or the order cancels. Payment is held by MerchBabe and goes to your hero only after you confirm it arrived.</p>
+              <div className="row">
+                <form action={startCheckout.bind(null, id)}><SubmitButton pendingText="Opening checkout…">{o.ship_to_masked ? `Pay ${usd(o.total_cents)}` : 'Add your address first'}</SubmitButton></form>
+                <form action={backOut.bind(null, id)}><SubmitButton className="btn danger sm" pendingText="…">Back out</SubmitButton></form>
+              </div>
+            </section>
+          </>}
+
+          {isSeller && o.status === 'awaiting_payment' && <section className="panel">
+            <h3>Waiting for the fan to pay</h3><p className="dim" style={{ margin: 0 }}>They have until {fmtWhen(o.pay_by)}. Don’t buy anything for this order until it shows as paid.</p>
+            <form action={backOut.bind(null, id)}><SubmitButton className="btn danger sm" pendingText="…">Back out</SubmitButton></form>
+          </section>}
+
+          {isSeller && o.status === 'paid' && <section className="panel">
+            <h3>Ship it by {fmtWhen(shipBy)}</h3>
+            <p className="dim" style={{ margin: 0 }}>Shipping to <b style={{ color: 'var(--fg)' }}>{o.ship_to_masked}</b>. The full address prints on the label only. If it isn’t shipped in time, the fan is refunded automatically.</p>
+            {!shipFrom ? <form action={saveShipFrom.bind(null, path)} style={{ display: 'grid', gap: 12 }}>
+                <div className="mono dim">Your ship-from address · saved for future orders, never shown to fans</div>
+                <AddressFields prefix="from-" /><div><SubmitButton className="btn ghost" pendingText="Saving…">Save ship-from address</SubmitButton></div></form>
+              : <form action={buyLabel.bind(null, id)} style={{ display: 'grid', gap: 12 }}>
+                <p style={{ margin: 0 }}>From: {shipFrom.name}, {shipFrom.city}, {shipFrom.state} · <Link href="/me#ship-from" style={{ color: 'var(--ember)' }}>change</Link></p>
+                <label className="f"><span>Package</span><select className="inp" id="parcel" name="parcel">{Object.entries(PARCELS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</select></label>
+                <div><SubmitButton pendingText="Buying label…">Buy the cheapest tracked label</SubmitButton></div>
+                <p className="faint" style={{ margin: 0, fontSize: 13 }}>MerchBabe pays for the label. It’s a 4×6 PDF.</p>
+              </form>}
+          </section>}
+
+          {['label_created', 'shipped', 'delivered', 'releasing', 'released', 'disputed'].includes(o.status) && o.tracking_number && <section className="panel">
+            <div className="kv">
+              <div><span>Carrier</span><b>{(o.carrier ?? '').toUpperCase()}</b></div>
+              <div><span>Tracking</span><b style={{ userSelect: 'all' }}>{o.tracking_url ? <a href={o.tracking_url} target="_blank" rel="noopener" style={{ color: 'var(--ember)' }}>{o.tracking_number}</a> : o.tracking_number}</b></div>
+              {isSeller && <div className="wide"><span>Ship to</span><b>{o.ship_to_masked}</b></div>}
+            </div>
+            {isSeller && o.status === 'label_created' && <div className="row"><a className="btn" href={`/orders/${id}/label`} target="_blank" rel="noopener">Download label (PDF)</a><span className="dim">Tracking updates when the carrier scans it.</span></div>}
+          </section>}
+
+          {isBuyer && ['label_created', 'shipped', 'delivered'].includes(o.status) && <section className="panel">
+            <h3>{o.status === 'delivered' ? 'The carrier says it’s delivered' : 'On its way'}</h3>
+            <p className="dim" style={{ margin: 0 }}>Confirm only once it’s in your hands. {autoRelease ? `If you don’t confirm or report a problem by ${fmtWhen(autoRelease)}, payment releases automatically.` : ''}</p>
+            <form action={confirmDelivery.bind(null, id)}><SubmitButton className="btn ok" pendingText="Paying your hero…">It’s in my hands. Pay the hero.</SubmitButton></form>
+            {report}
+          </section>}
+          {isBuyer && o.status === 'paid' && <section className="panel"><h3>Paid · waiting on your hero</h3><p className="dim" style={{ margin: 0 }}>They have until {fmtWhen(shipBy)} to ship, or you’re refunded automatically.</p>{report}</section>}
+          {isSeller && ['shipped', 'delivered'].includes(o.status) && <section className="panel"><h3>{o.status === 'delivered' ? 'Delivered' : 'In transit'}</h3><p className="dim" style={{ margin: 0 }}>You’re paid when the fan confirms{autoRelease ? `, or automatically on ${fmtWhen(autoRelease)}` : ' or a few days after delivery'}.</p></section>}
+          {o.status === 'disputed' && <section className="panel"><h3>Under review</h3><p className="dim" style={{ margin: 0 }}>Payment is frozen while the board admin looks into it. {o.dispute_reason ? `Reason: ${o.dispute_reason}` : ''}</p></section>}
+          {o.status === 'releasing' && <section className="panel"><h3>Paying out</h3><p className="dim" style={{ margin: 0 }}>The transfer is in progress. If it stalls, it retries automatically.</p></section>}
+          {o.status === 'released' && <section className="panel"><h3>Complete</h3><p className="dim" style={{ margin: 0 }}>{isSeller ? `${usd(o.item_cents)} was sent to your Stripe account. Stripe pays it out on your normal schedule.` : 'Your hero has been paid. Enjoy the merch.'}</p></section>}
+          {o.status === 'refunded' && <section className="panel"><h3>Refunded</h3><p className="dim" style={{ margin: 0 }}>{isBuyer ? `${usd(o.total_cents)} is on its way back to your card. Banks take 5–10 days.` : 'The fan was refunded and the listing is back on the board.'}</p></section>}
+          {o.status === 'cancelled' && <section className="panel"><h3>Cancelled</h3><p className="dim" style={{ margin: 0 }}>No money changed hands. The listing is back on the board.</p></section>}
+
+          {!!events?.length && <details><summary className="mono faint" style={{ cursor: 'pointer' }}>Order history</summary>
+            <div className="list" style={{ marginTop: 10 }}>{(events as { type: string; created_at: string }[]).map((e, i) => <div key={i} className="li"><span>{e.type.replace(/_/g, ' ')}</span><span className="mono faint">{fmtWhen(e.created_at)}</span></div>)}</div></details>}
+        </div>
+        <Thread kind="order" id={id} userId={user.id} returnTo={path} names={names} canPost={open && (isBuyer || isSeller)} closedNote="This order is closed." />
+      </div>
+    </div>
+  );
+}
