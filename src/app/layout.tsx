@@ -11,6 +11,7 @@ const body = Inter({ subsets: ['latin'], variable: '--font-body' });
 const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono' });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'MerchBabe',
   description: 'Fans grab concert merch for fans. Payment is held until it’s in your hands.',
 };
@@ -23,6 +24,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <header className="top"><div className="wrap">
           <Link className="logo" href="/"><i />MERCHBABE</Link>
+          <Link className="btn sm cta-top" href="/wants/new">Post a want</Link>
           <nav className="links" aria-label="Main">
             <Link href="/">The Board</Link>
             {user && <Link href="/orders">Orders</Link>}
@@ -31,7 +33,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {user
               ? <form action={signOut}><button type="submit">Sign out</button></form>
               : <Link href="/login">Sign in</Link>}
-            <Link className="cta" href="/wants/new">Post a want</Link>
           </nav>
         </div></header>
         <main>{children}</main>

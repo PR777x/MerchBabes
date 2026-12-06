@@ -43,13 +43,6 @@ export default async function DropPage({ params, searchParams }: Props) {
           <h1>{d.artist}</h1>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{d.item}</div>
           <div className="stub"><div><div className="mono">{d.accept_offers ? 'Asking · offers OK' : 'Price'}</div><div className="big">{usd(d.price_cents)}</div></div><div style={{ textAlign: 'right' }}><div className="mono">Left</div><div className="big">{remaining} / {d.qty}</div></div></div>
-          {!!d.photo_urls?.length && <div className="photos">{(d.photo_urls as string[]).map((u) => <img key={u} alt={`Photo of ${d.item}`} src={u} />)}</div>}
-          <div className="kv">
-            <div><span>Sizes</span><b>{sizes.join(', ') || 'One size'}</b></div><div><span>Show</span><b>{d.show_name || '—'}</b></div>
-            <div><span>Date</span><b>{fmtDate(d.show_date) || '—'}</b></div><div><span>City</span><b>{d.city || '—'}</b></div>
-            {d.notes && <div className="wide"><span>Proof and notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{d.notes}</b></div>}
-          </div>
-
           <section className="panel">
             {!user ? <p style={{ margin: 0 }}><Link href={`/login?next=${path}`} style={{ color: 'var(--ember)' }}>Sign in</Link> to claim this.</p>
             : mine ? <>
@@ -84,6 +77,13 @@ export default async function DropPage({ params, searchParams }: Props) {
                 <div><SubmitButton pendingText="Sending…">Send claim</SubmitButton></div>
               </form>}
           </section>
+          {!!d.photo_urls?.length && <div className="photos">{(d.photo_urls as string[]).map((u) => <img key={u} alt={`Photo of ${d.item}`} src={u} />)}</div>}
+          <div className="kv">
+            <div><span>Sizes</span><b>{sizes.join(', ') || 'One size'}</b></div><div><span>Show</span><b>{d.show_name || '—'}</b></div>
+            <div><span>Date</span><b>{fmtDate(d.show_date) || '—'}</b></div><div><span>City</span><b>{d.city || '—'}</b></div>
+            {d.notes && <div className="wide"><span>Proof and notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{d.notes}</b></div>}
+          </div>
+
         </div>
         <Thread kind="drop" id={id} userId={user?.id ?? null} returnTo={path} names={names} canPost={canPost} closedNote="Claim this drop to join the thread." />
       </div>

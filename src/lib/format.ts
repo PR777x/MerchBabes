@@ -19,11 +19,20 @@ export function ago(iso: string) {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-export const fmtDate = (d: string | null) =>
-  d ? new Date(d + (d.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+const otherYear = (x: Date) => x.getFullYear() !== new Date().getFullYear();
 
-export const fmtWhen = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+/** "Sat, Dec 12", or "Sat, Jan 9, 2027" when it isn't this year. */
+export function fmtDate(d: string | null) {
+  if (!d) return '';
+  const x = new Date(d + (d.length === 10 ? 'T12:00:00' : ''));
+  return x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(otherYear(x) ? { year: 'numeric' } : {}) });
+}
+
+export function fmtWhen(iso: string | null) {
+  if (!iso) return '';
+  const x = new Date(iso);
+  return x.toLocaleString('en-US', { month: 'short', day: 'numeric', ...(otherYear(x) ? { year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
+}
 
 /** What a hero sees instead of the fan's address. */
 export function maskAddress(a: { street1: string; city: string; state: string; zip: string }) {

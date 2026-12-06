@@ -37,13 +37,6 @@ export default async function WantPage({ params, searchParams }: Props) {
           <h1>{w.artist}</h1>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{w.item}</div>
           <div className="stub"><div><div className="mono">Max to the hero</div><div className="big">{w.max_cents ? usd(w.max_cents) : 'Open'}</div></div><div style={{ textAlign: 'right' }}><div className="mono">Size</div><div className="big">{w.size}</div></div></div>
-          {w.photo_url && <div className="photo"><img alt={`Reference for ${w.item}`} src={w.photo_url} /></div>}
-          <div className="kv">
-            <div><span>Show</span><b>{w.show_name || '—'}</b></div><div><span>Date</span><b>{fmtDate(w.show_date) || '—'}</b></div>
-            <div><span>Venue</span><b>{w.venue || '—'}</b></div><div><span>City</span><b>{w.city || '—'}</b></div>
-            {w.notes && <div className="wide"><span>Notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{w.notes}</b></div>}
-          </div>
-
           <section className="panel">
             {!user ? <p style={{ margin: 0 }}><Link href={`/login?next=${path}`} style={{ color: 'var(--ember)' }}>Sign in</Link> to offer to grab this.</p>
             : mine ? (
@@ -77,6 +70,13 @@ export default async function WantPage({ params, searchParams }: Props) {
                 <div><SubmitButton pendingText="Sending…">Offer to grab</SubmitButton></div>
               </form>}
           </section>
+          {w.photo_url && <div className="photo"><img alt={`Reference for ${w.item}`} src={w.photo_url} /></div>}
+          <div className="kv">
+            <div><span>Show</span><b>{w.show_name || '—'}</b></div><div><span>Date</span><b>{fmtDate(w.show_date) || '—'}</b></div>
+            <div><span>Venue</span><b>{w.venue || '—'}</b></div><div><span>City</span><b>{w.city || '—'}</b></div>
+            {w.notes && <div className="wide"><span>Notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{w.notes}</b></div>}
+          </div>
+
         </div>
         <Thread kind="want" id={id} userId={user?.id ?? null} returnTo={path} names={names} canPost={canPost} closedNote="Offer to grab this want to join the thread." />
       </div>

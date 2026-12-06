@@ -1,7 +1,7 @@
 /* MerchBabe · backstage zine. Dark-only by design. */
 :root {
   --ink:#0c0c0c; --card:#141414; --muted:#1e1e1e; --fg:#f2f2f0; --paper:#f0eee8;
-  --dim:rgba(242,242,240,.6); --faint:rgba(242,242,240,.4); --line:rgba(242,242,240,.12); --line2:rgba(242,242,240,.1);
+  --dim:rgba(242,242,240,.66); --faint:rgba(242,242,240,.54); /* faint ≈5.2:1 on ink and card: passes WCAG AA */ --line:rgba(242,242,240,.12); --line2:rgba(242,242,240,.1);
   --ember:#f27d26; --ember-h:#fa8f3d; --glow:rgba(242,125,38,.15);
   --emerald:#34d399; --amber:#fbbf24; --violet:#a78bfa; --rose:#fb7185; --sky:#38bdf8; --zinc:#a1a1aa; --purple:#c084fc;
   color-scheme: dark;
@@ -17,6 +17,9 @@ h3 { font-size: 24px; }
 .mono { font-family: var(--font-mono), ui-monospace, monospace; text-transform: uppercase; letter-spacing: .14em; font-size: 11px; }
 .dim { color: var(--dim); } .faint { color: var(--faint); }
 .wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.hero-h1 { font-size: clamp(40px, 9vw, 120px); }
+.hero-p { max-width: 58ch; margin: 0; font-size: 17px; }
+@media (max-width: 560px) { .hero-p { font-size: 15px; } }
 .page { padding-block: 28px 64px; display: grid; gap: 20px; align-content: start; }
 .stage { background: radial-gradient(circle at 50% -20%, var(--glow) 0%, transparent 60%); }
 :focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
@@ -26,6 +29,8 @@ header.top .wrap { display: flex; align-items: center; gap: 16px; min-height: 58
 .logo { font-family: var(--font-display), sans-serif; font-size: 30px; text-decoration: none; display: flex; align-items: center; gap: 8px; }
 .logo i { width: 10px; height: 10px; background: var(--ember); transform: rotate(45deg); display: inline-block; }
 nav.links { display: flex; gap: 2px; margin-left: auto; overflow-x: auto; }
+.cta-top { order: 2; }
+@media (max-width: 720px) { .cta-top { margin-left: auto; padding: 9px 12px; } nav.links { order: 3; } }
 nav.links a, nav.links button { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; text-decoration: none; padding: 9px 12px; border: 1px solid transparent; white-space: nowrap; color: var(--dim); background: none; cursor: pointer; }
 nav.links a:hover, nav.links button:hover { color: var(--fg); }
 nav.links a.cta { color: var(--ink); background: var(--ember); }
@@ -43,7 +48,7 @@ nav.links a.cta { color: var(--ink); background: var(--ember); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 label.f { display: grid; gap: 6px; min-width: 0; }
-label.f > span { font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+label.f > span { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
 .inp { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 0; padding: 11px 12px; color: var(--fg); font: inherit; min-width: 0; }
 .inp:focus { border-color: var(--ember); outline: none; }
 textarea.inp { resize: vertical; min-height: 84px; }
@@ -55,7 +60,7 @@ fieldset.fs legend { font-family: var(--font-mono), monospace; font-size: 11px; 
 .checks { display: flex; flex-wrap: wrap; gap: 6px; }
 .checks label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); padding: 7px 10px; font-family: var(--font-mono), monospace; font-size: 11px; cursor: pointer; }
 
-.st { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono), monospace; font-size: 10px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; padding: 4px 7px; border: 1px solid currentColor; line-height: 1; white-space: nowrap; color: var(--dim); }
+.st { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono), monospace; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; padding: 4px 7px; border: 1px solid currentColor; line-height: 1; white-space: nowrap; color: var(--dim); }
 .st.open, .st.available, .st.awaiting_payment { color: var(--ember); }
 .st.claimed, .st.paid, .st.label_created, .st.pending, .st.releasing, .st.refunding { color: var(--amber); }
 .st.shipped, .st.in_hand { color: var(--sky); } .st.planned { color: var(--violet); }
@@ -90,7 +95,7 @@ fieldset.fs legend { font-family: var(--font-mono), monospace; font-size: 11px; 
 .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line2); border: 1px solid var(--line2); }
 .kv > div { background: var(--ink); padding: 12px 14px; display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .kv > div.wide { grid-column: 1 / -1; }
-.kv span { font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
+.kv span { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); }
 .list { display: grid; gap: 1px; background: var(--line2); border: 1px solid var(--line2); }
 .li { background: var(--card); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; text-decoration: none; }
 a.li:hover { background: var(--muted); }
@@ -104,11 +109,15 @@ a.li:hover { background: var(--muted); }
 .stub .big { font-family: var(--font-display), sans-serif; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
 .stub .mono { color: #5a5a55; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--line2); }
-.steps li { padding: 12px 10px; border-right: 1px solid var(--line2); display: grid; gap: 4px; color: var(--faint); font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.steps li { padding: 12px 10px; border-right: 1px solid var(--line2); display: grid; gap: 4px; color: var(--faint); font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
 .steps li:last-child { border-right: 0; }
 .steps li.done { color: var(--fg); background: rgba(52,211,153,.06); }
 .steps li.now { color: var(--fg); background: var(--glow); }
-@media (max-width: 560px) { .steps { grid-template-columns: 1fr; } .steps li { border-right: 0; border-bottom: 1px solid var(--line2); } }
+/* On phones the 5-step tracker collapses to one line plus a bar, so the next action stays near the top. */
+.stepbar { display: none; gap: 6px; }
+.stepbar .bar { height: 6px; background: var(--muted); border: 1px solid var(--line2); }
+.stepbar .bar i { display: block; height: 100%; background: var(--ember); }
+@media (max-width: 560px) { .steps { display: none; } .stepbar { display: grid; } }
 .receipt { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .receipt td { padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .receipt td:last-child { text-align: right; }

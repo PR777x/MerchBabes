@@ -30,8 +30,8 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
     <>
       <section className="stage"><div className="wrap page" style={{ paddingBottom: 0 }}>
         <span className="mono" style={{ color: 'var(--ember)' }}>No. 001 — The Board</span>
-        <h1 style={{ fontSize: 'clamp(52px,10vw,120px)' }}>Can’t make the show?<br /><span style={{ color: 'var(--ember)' }}>A fan in the pit</span> can.</h1>
-        <p className="dim" style={{ maxWidth: '58ch', margin: 0, fontSize: 17 }}>Post what you’re after and a fan going to that show grabs it. You pay up front, the money is held, and the hero is paid only when it arrives.</p>
+        <h1 className="hero-h1">Can’t make the show? <span style={{ color: 'var(--ember)' }}>A fan in the pit</span> can.</h1>
+        <p className="dim hero-p">Post what you want. A fan at that show grabs it. Your money is held until it’s in your hands.</p>
         <div className="row"><Link className="btn" href="/wants/new">Post a want</Link><Link className="btn ghost" href="/drops/new">Post a hero drop</Link></div>
         <Banner sp={sp} />
       </div></section>

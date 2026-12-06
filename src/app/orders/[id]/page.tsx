@@ -52,6 +52,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="row"><Stamp s={o.status} /><span className="mono faint">{isBuyer ? `You’re buying from ${names[o.seller_id]}` : `You’re selling to ${names[o.buyer_id]}`}</span><Rep points={isBuyer ? rep[o.seller_id]?.hero ?? 0 : rep[o.buyer_id]?.fan ?? 0} /></div>
           <h1 style={{ fontSize: 'clamp(36px,6vw,64px)' }}>{o.title}</h1>
+          {step >= 0 && <div className="stepbar" aria-hidden="true"><span className="mono dim">{o.status === 'released' ? 'Complete' : `Step ${Math.min(step + 1, 5)} of 5 · ${STEPS[Math.min(step, 4)]}`}</span><div className="bar"><i style={{ width: `${Math.min(100, (o.status === 'released' ? 5 : step) * 20 + 10)}%` }} /></div></div>}
           {step >= 0 && <ol className="steps">{STEPS.map((t, i) => <li key={t} className={i < step || o.status === 'released' ? 'done' : i === step ? 'now' : ''}>{i < step || o.status === 'released' ? '✓ ' : ''}{t}</li>)}</ol>}
 
           <section className="panel">
