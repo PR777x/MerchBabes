@@ -29,20 +29,22 @@ env:
     secret: supabase-anon-key
     availability: [BUILD, RUNTIME]
 
-  # Server-only secrets
+  # Server-only secret
   - variable: SUPABASE_SERVICE_ROLE_KEY
     secret: supabase-service-role-key
-  - variable: STRIPE_SECRET_KEY
-    secret: stripe-secret-key
-  - variable: STRIPE_WEBHOOK_SECRET
-    secret: stripe-webhook-secret
-  - variable: STRIPE_CONNECT_WEBHOOK_SECRET
-    secret: stripe-connect-webhook-secret
-  - variable: SHIPPO_API_TOKEN
-    secret: shippo-api-token
-  - variable: SHIPPO_WEBHOOK_TOKEN
-    secret: shippo-webhook-token
-  - variable: CRON_SECRET
-    secret: cron-secret
-  - variable: RESEND_API_KEY
-    secret: resend-api-key
+
+  # Add these back when payments, shipping and email are set up (each needs its secret created first):
+  # - variable: STRIPE_SECRET_KEY
+  #   secret: stripe-secret-key
+  # - variable: STRIPE_WEBHOOK_SECRET
+  #   secret: stripe-webhook-secret
+  # - variable: STRIPE_CONNECT_WEBHOOK_SECRET
+  #   secret: stripe-connect-webhook-secret
+  # - variable: SHIPPO_API_TOKEN
+  #   secret: shippo-api-token
+  # - variable: SHIPPO_WEBHOOK_TOKEN
+  #   secret: shippo-webhook-token
+  # - variable: CRON_SECRET
+  #   secret: cron-secret
+  # - variable: RESEND_API_KEY
+  #   secret: resend-api-key
