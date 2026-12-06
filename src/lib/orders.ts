@@ -3,6 +3,8 @@ import { admin } from '@/lib/supabase/admin';
 import { stripe } from '@/lib/stripe';
 import { refundLabel } from '@/lib/shippo';
 import type { Order, OrderStatus } from '@/lib/types';
+import { notify, notifyAdmins } from '@/lib/notify';
+import { usd } from '@/lib/format';
 
 /*
  * Every money movement follows the same pattern:
@@ -63,9 +65,11 @@ export async function releaseOrder(orderId: string, actor: Actor): Promise<Resul
 
     const { error } = await admin().rpc('mark_released', { p_order: o.id, p_transfer: transfer.id, p_actor: actorId });
     if (error) throw new Error(error.message);
+    await notify(o.seller_id, { subject: `You’ve been paid: ${o.title}`, body: `${usd(o.item_cents)} was sent to your Stripe account. Stripe pays it out to your bank on your normal schedule.`, path: `/orders/${o.id}`, cta: 'See the order' });
     return { ok: true };
   } catch (e) {
     await logEvent(o.id, 'release_failed', actorId, { message: e instanceof Error ? e.message : String(e) });
+    await notifyAdmins({ subject: `Payout failed: ${o.title}`, body: e instanceof Error ? e.message : String(e), path: '/admin', cta: 'Check it' });
     return { ok: false, message: 'The payout didn’t go through. It will retry automatically, and the board admin can see it.' };
   }
 }
@@ -91,9 +95,13 @@ export async function refundOrder(orderId: string, actorId: string | null, reaso
     await admin().from('orders').update({ refund_id: refund.id }).eq('id', o.id);
     const { error } = await admin().rpc('close_order', { p_order: o.id, p_status: 'refunded', p_detail: { refund: refund.id, reason, by: actorId } });
     if (error) throw new Error(error.message);
+    const why = reason === 'not_shipped_in_time' ? 'It wasn’t shipped in time.' : 'The board admin issued it.';
+    await notify(o.buyer_id, { subject: `Refunded: ${o.title}`, body: `${usd(o.total_cents)} is on its way back to your card. ${why} Banks take 5–10 days.`, path: `/orders/${o.id}`, cta: 'See the order' });
+    await notify(o.seller_id, { subject: `Order refunded: ${o.title}`, body: `The fan was refunded. ${why}`, path: `/orders/${o.id}`, cta: 'See the order' });
     return { ok: true };
   } catch (e) {
     await logEvent(o.id, 'refund_failed', actorId, { message: e instanceof Error ? e.message : String(e) });
+    await notifyAdmins({ subject: `Refund failed: ${o.title}`, body: e instanceof Error ? e.message : String(e), path: '/admin', cta: 'Check it' });
     return { ok: false, message: 'The refund didn’t go through. It will retry automatically, and the board admin can see it.' };
   }
 }
@@ -106,5 +114,8 @@ export async function cancelUnpaid(orderId: string, actorId: string | null, reas
     try { await stripe().checkout.sessions.expire(o.checkout_session_id); } catch { /* already expired or completed */ }
   }
   const { error } = await admin().rpc('close_order', { p_order: o.id, p_status: 'cancelled', p_detail: { reason, by: actorId } });
-  return error ? { ok: false, message: error.message } : { ok: true };
+  if (error) return { ok: false, message: error.message };
+  const note = { subject: `Order cancelled: ${o.title}`, body: reason === 'payment_window_expired' ? 'It wasn’t paid in time, so it was cancelled and the listing is back on the board. No money changed hands.' : 'The order was cancelled before payment. No money changed hands.', path: `/orders/${o.id}`, cta: 'See the order' };
+  for (const u of [o.buyer_id, o.seller_id]) if (u !== actorId) await notify(u, note);
+  return { ok: true };
 }

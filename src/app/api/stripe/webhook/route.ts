@@ -3,6 +3,7 @@ import { stripe } from '@/lib/stripe';
 import { env } from '@/lib/env';
 import { admin } from '@/lib/supabase/admin';
 import { logEvent } from '@/lib/orders';
+import { notify, notifyAdmins } from '@/lib/notify';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -55,7 +56,12 @@ async function handle(event: Stripe.Event) {
       const { data: paid } = await svc.from('orders')
         .update({ status: 'paid', paid_at: new Date().toISOString(), payment_intent_id: piId, charge_id: chargeId, checkout_session_id: session.id })
         .eq('id', orderId).eq('status', 'awaiting_payment').select('id').maybeSingle();
-      if (paid) { await logEvent(orderId, 'paid', null, { amount: session.amount_total }); return; }
+      if (paid) {
+        await logEvent(orderId, 'paid', null, { amount: session.amount_total });
+        const { data: o } = await svc.from('orders').select('seller_id,title').eq('id', orderId).single();
+        await notify(o?.seller_id, { subject: `Paid, time to ship: ${o?.title}`, body: 'The fan paid. Buy the label in the app and ship within 7 days, or the fan is refunded automatically.', path: `/orders/${orderId}`, cta: 'Buy the label' });
+        return;
+      }
 
       // The order was cancelled first, or this is a second checkout for an order already paid.
       const { data: cur } = await svc.from('orders').select('payment_intent_id').eq('id', orderId).maybeSingle();
@@ -84,6 +90,7 @@ async function handle(event: Stripe.Event) {
         await svc.from('orders').update({ status: 'disputed', dispute_reason: `Card chargeback opened (${dispute.reason})` }).eq('id', o.id).eq('status', o.status);
       }
       await logEvent(o.id, 'chargeback', null, { dispute: dispute.id, reason: dispute.reason, amount: dispute.amount });
+      await notifyAdmins({ subject: 'Card chargeback opened', body: `Reason: ${dispute.reason}. Respond in the Stripe dashboard before the deadline.`, path: `/orders/${o.id}`, cta: 'Open the order' });
       return;
     }
     case 'account.updated': {

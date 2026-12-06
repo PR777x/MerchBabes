@@ -64,6 +64,12 @@ You need accounts on **Supabase**, **Stripe**, **Shippo**, **Vercel** and **GitH
 2. **Settings → Webhooks**: add `track_updated` → `https://YOUR-DOMAIN/api/shippo/webhook?token=YOUR_SHIPPO_WEBHOOK_TOKEN`. The app re-reads tracking from Shippo's API instead of trusting the webhook body, so a forged request can't mark anything delivered.
 3. Before going live, add a payment method in Shippo. Live labels bill your Shippo account.
 
+### Email notifications (optional, recommended)
+1. Sign up at resend.com, verify your domain, and create an API key.
+2. Set `RESEND_API_KEY` and `EMAIL_FROM` (for example `MerchBabe <alerts@yourdomain.com>`).
+3. People get emailed when: someone offers on their want or claims their drop; their offer or claim is accepted; an order is paid (hero: ship it); a label is bought; the carrier marks it delivered (fan: confirm it); they're paid out; an order is refunded or cancelled; and on new order messages. Admins get disputes, chargebacks, and failed payouts or refunds.
+4. Until you have a domain, Resend's test sender only delivers to your own email.
+
 ### 4. Vercel
 1. Push this folder to a new GitHub repo, then import it in Vercel.
 2. Add every variable from `.env.example` under **Settings → Environment Variables**. `CRON_SECRET` and `SHIPPO_WEBHOOK_TOKEN` are any long random strings you make up.
@@ -117,7 +123,7 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 
 ## Not in 5a
 - **Shows & Cons, Bands, Venues, venue-pickup preorders**: ported in 5b and 5c. The artifact board keeps running until then.
-- **Email notifications** (offer received, paid, shipped). Supabase only sends sign-in emails today.
+- **Email on want and drop thread messages.** Order threads email the other person; listing threads don't yet.
 - **Client-side photo resizing.** Uploads are capped at 5 MB.
 - **Rate limiting** beyond what Supabase and Vercel provide.
 - **International shipping.** US addresses only.

@@ -9,6 +9,7 @@ import { cancelUnpaid, logEvent, refundOrder, releaseOrder } from '@/lib/orders'
 import { maskAddress, text } from '@/lib/format';
 import type { Order } from '@/lib/types';
 import { back } from './util';
+import { notify, notifyAdmins } from '@/lib/notify';
 
 const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR'.split(' '));
 
@@ -108,6 +109,8 @@ export async function reportProblem(orderId: string, form: FormData) {
     .eq('id', o.id).in('status', ['paid', 'label_created', 'shipped', 'delivered']).select('id').maybeSingle();
   if (!data) back(path, 'This order can’t be disputed from its current state.');
   await logEvent(o.id, 'disputed', user.id, { reason });
+  await notify(o.seller_id, { subject: `Problem reported: ${o.title}`, body: `The fan reported a problem, so payment is on hold while the admin reviews it. Reason: ${reason}`, path, cta: 'Open the order' });
+  await notifyAdmins({ subject: `Dispute: ${o.title}`, body: reason, path: '/admin', cta: 'Review it' });
   back(path, 'Reported. Payment is frozen until the board admin reviews it.', 'm');
 }
 
@@ -154,6 +157,7 @@ export async function buyLabel(orderId: string, form: FormData) {
       carrier: label.carrier, tracking_number: label.trackingNumber, tracking_url: label.trackingUrl,
     }).eq('id', o.id);
     await logEvent(o.id, 'label_created', user.id, { carrier: label.carrier, cost: label.costCents });
+    await notify(o.buyer_id, { subject: `Shipping soon: ${o.title}`, body: `Your hero bought a ${label.carrier.toUpperCase()} label. Tracking: ${label.trackingNumber}`, path, cta: 'Track it' });
   } catch (e) {
     await svc.from('orders').update({ label_at: null }).eq('id', o.id).eq('status', 'paid');
     back(path, e instanceof ShippingError ? e.message : 'The label purchase failed. Check your ship-from address and try again.');
