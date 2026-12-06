@@ -1,0 +1,41 @@
+# Runs on GitHub's servers on every push to main:
+#  1. installs packages and commits package-lock.json if it changed (Firebase App Hosting needs it)
+#  2. type-checks and builds the app, so build errors show up here before Firebase tries
+name: Lockfile and build check
+
+on:
+  push:
+    branches: [main]
+    paths: ['package.json', 'src/**', 'middleware.ts', 'next.config.ts', 'tsconfig.json', '.github/workflows/ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install packages
+        run: npm install --no-audit --no-fund
+      - name: Commit package-lock.json if it changed
+        run: |
+          if [ -n "$(git status --porcelain package-lock.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "Update package-lock.json"
+            git push
+          fi
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Build
+        run: npx next build
+        env:
+          NEXT_PUBLIC_SITE_URL: https://merchbabes.com
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-check-placeholder
