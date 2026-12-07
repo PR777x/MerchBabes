@@ -18,7 +18,7 @@ env:
     value: Pennsylvania
     availability: [BUILD, RUNTIME]
   - variable: EMAIL_FROM
-    value: MerchBabes <alerts@merchbabes.com>
+    value: MerchBabes <notify@merchbabes.com>
     availability: [RUNTIME]
 
   # Public Supabase values (safe to expose, but kept as secrets so they're set in one place)
@@ -29,9 +29,11 @@ env:
     secret: supabase-anon-key
     availability: [BUILD, RUNTIME]
 
-  # Server-only secret
+  # Server-only secrets
   - variable: SUPABASE_SERVICE_ROLE_KEY
     secret: supabase-service-role-key
+  - variable: RESEND_API_KEY
+    secret: resend-api-key
 
   # Add these back when payments, shipping and email are set up (each needs its secret created first):
   # - variable: STRIPE_SECRET_KEY
@@ -46,5 +48,4 @@ env:
   #   secret: shippo-webhook-token
   # - variable: CRON_SECRET
   #   secret: cron-secret
-  # - variable: RESEND_API_KEY
-  #   secret: resend-api-key
+

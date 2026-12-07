@@ -12,7 +12,13 @@ export async function signInWithEmail(form: FormData) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(`/login?next=${encodeURIComponent(next)}`, 'Enter a valid email address.');
   const s = await db();
   const { error } = await s.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}` } });
-  if (error) back(`/login?next=${encodeURIComponent(next)}`, 'We couldn’t send the link. Wait a minute and try again.');
+  if (error) {
+    console.error('email sign-in failed', error.status, error.code, error.message);
+    const limited = error.status === 429 || /rate limit|security purposes/i.test(error.message);
+    back(`/login?next=${encodeURIComponent(next)}`, limited
+      ? 'Too many sign-in emails just now. Wait a minute and try again, or continue with Google.'
+      : 'We couldn’t send the email. Try again in a minute, or continue with Google.');
+  }
   back(`/login?next=${encodeURIComponent(next)}`, `Check ${email} for a sign-in link.`, 'm');
 }
 
