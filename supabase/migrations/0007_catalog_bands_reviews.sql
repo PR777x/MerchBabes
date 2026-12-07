@@ -168,7 +168,8 @@ begin
   update artists a set
     upcoming_count = (select count(*) from shows s where s.status = 'listed' and coalesce(s.ends_on, s.starts_on) >= today
                         and s.lineup_key like '%|' || replace(replace(a.key, '%', '\%'), '_', '\_') || '|%'),
-    followers = (select count(*) from follows f where lower(f.artist) = a.key);
+    followers = (select count(*) from follows f where lower(f.artist) = a.key)
+  where a.key is not null; -- Supabase rejects UPDATEs without a WHERE clause from the API
 
   -- Tomorrow's shows: remind everyone going (once).
   insert into notifications (user_id, title, body, link)
