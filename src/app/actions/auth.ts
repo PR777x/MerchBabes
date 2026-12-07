@@ -11,9 +11,12 @@ export async function signInWithEmail(form: FormData) {
   const next = safeNext(form.get('next'));
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(`/login?next=${encodeURIComponent(next)}`, 'Enter a valid email address.');
   const s = await db();
-  const { error } = await s.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}` } });
+  const captchaToken = String(form.get('h-captcha-response') ?? '') || undefined;
+  if (process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && !captchaToken) back(`/login?next=${encodeURIComponent(next)}`, 'Tick the “I am human” box, then tap Email me a link.');
+  const { error } = await s.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}`, captchaToken } });
   if (error) {
     console.error('email sign-in failed', error.status, error.code, error.message);
+    if (error.code === 'captcha_failed') back(`/login?next=${encodeURIComponent(next)}`, 'The human check expired or failed. Tick it again, then tap Email me a link.');
     const limited = error.status === 429 || /rate limit|security purposes/i.test(error.message);
     back(`/login?next=${encodeURIComponent(next)}`, limited
       ? 'Too many sign-in emails just now. Wait a minute and try again, or continue with Google.'
