@@ -3,6 +3,9 @@ import { redirect } from 'next/navigation';
 import { db, requireUser } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/supabase/admin';
 import { setDropStatus, setWantStatus } from '@/app/actions/listings';
+import { answerAsk, cancelAsk } from '@/app/actions/showday';
+import { people } from '@/lib/people';
+import { Who } from '@/components/ui';
 import { usd } from '@/lib/format';
 import { loadProfile } from '@/lib/profile';
 import { dateRange, todayISO } from '@/lib/shows';
@@ -22,19 +25,40 @@ export default async function Me({ searchParams }: { searchParams: Promise<Recor
   const [p, adminUser, going, { data: myWants }, { data: myDrops }, { data: listed }] = await Promise.all([
     loadProfile(s, 'id', user.id),
     isAdmin(user.id),
-    s.from('show_going').select('show_id,shows(starts_on,ends_on,status)').eq('user_id', user.id),
+    s.from('show_going').select('show_id,shows(name,starts_on,ends_on,status)').eq('user_id', user.id),
     s.from('wants').select('id,artist,item,status,max_cents,show_date').eq('owner_id', user.id).in('status', ['open', 'claimed']).order('created_at', { ascending: false }).limit(30),
     s.from('drops').select('id,artist,item,status,price_cents,qty').eq('hero_id', user.id).in('status', ['available', 'closed']).order('created_at', { ascending: false }).limit(30),
     s.from('shows').select('id,name,starts_on,ends_on,city,status,going_count').eq('created_by', user.id).neq('status', 'removed').gte('starts_on', t).order('starts_on').limit(20),
   ]);
   if (!p) return null;
-  const showIds = ((going.data ?? []) as unknown as { show_id: string; shows: { starts_on: string; ends_on: string | null; status: string } | null }[])
-    .filter((g) => g.shows && g.shows.status === 'listed' && (g.shows.ends_on ?? g.shows.starts_on) >= t).map((g) => g.show_id);
+  const mine = ((going.data ?? []) as unknown as { show_id: string; shows: { name: string; starts_on: string; ends_on: string | null; status: string } | null }[])
+    .filter((g) => g.shows && g.shows.status === 'listed' && (g.shows.ends_on ?? g.shows.starts_on) >= t);
+  const showIds = mine.map((g) => g.show_id);
+  const tonight = mine.find((g) => g.shows!.starts_on <= t);
+  const [{ data: askedMe }, { data: myAsks }] = await Promise.all([
+    s.from('hero_requests').select('id,show_id,fan_id,item,size,max_cents,note,shows(name)').eq('hero_id', user.id).eq('status', 'open').order('created_at', { ascending: false }).limit(20),
+    s.from('hero_requests').select('id,hero_id,item,status,want_id,shows(name)').eq('fan_id', user.id).order('created_at', { ascending: false }).limit(10),
+  ]);
+  const ap = await people([...(askedMe ?? []).map((a: any) => a.fan_id), ...(myAsks ?? []).map((a: any) => a.hero_id)]);
   const { data: atShows } = showIds.length
     ? await s.from('wants').select('id,artist,item,max_cents,show_name').in('show_id', showIds.slice(0, 100)).eq('status', 'open').neq('owner_id', user.id).order('created_at', { ascending: false }).limit(20)
     : { data: [] };
 
   const dashboard = <>
+    {tonight && <Link className="tonight-cta" href="/tonight"><span className="mono">Show night</span><b>{tonight.shows!.name} is today</b><span>Open show night mode →</span></Link>}
+    {!!askedMe?.length && <section className="panel" id="asks">
+      <h2>Asked of you · {askedMe.length}</h2>
+      <div className="list">{(askedMe as any[]).map((a) => (
+        <div key={a.id} className="li"><div style={{ minWidth: 0 }}><div className="t">{a.item}{a.size && a.size !== 'None' ? ` · ${a.size}` : ''}{a.max_cents ? ` · up to ${usd(a.max_cents)}` : ''}</div><div className="s"><Who id={a.fan_id} p={ap} /> · {a.shows?.name}{a.note ? ` · “${a.note}”` : ''}</div></div>
+          <div className="row"><form action={answerAsk.bind(null, a.id, true, '/me#asks')}><SubmitButton className="btn ok sm" pendingText="…">Yes</SubmitButton></form><form action={answerAsk.bind(null, a.id, false, '/me#asks')}><SubmitButton className="btn ghost sm" pendingText="…">Can’t</SubmitButton></form></div></div>))}</div>
+    </section>}
+    {!!myAsks?.length && <section className="panel" id="my-asks">
+      <h2>Your asks</h2>
+      <div className="list">{(myAsks as any[]).map((a) => (
+        <div key={a.id} className="li"><div style={{ minWidth: 0 }}><div className="t">{a.item}</div><div className="s">Asked <Who id={a.hero_id} p={ap} /> · {a.shows?.name}</div></div>
+          <div className="row">{a.status === 'open' ? <><span className="st pending">Waiting</span><form action={cancelAsk.bind(null, a.id)}><SubmitButton className="btn ghost sm" pendingText="…">Withdraw</SubmitButton></form></>
+            : a.status === 'accepted' ? <Link className="btn sm" href={`/wants/${a.want_id}`}>They said yes →</Link> : <span className="st declined">{a.status === 'declined' ? 'Can’t this time' : 'Withdrawn'}</span>}</div></div>))}</div>
+    </section>}
     {!!atShows?.length && <section className="panel" id="at-your-shows">
       <h2>Wanted at your shows · {atShows.length}</h2>
       <p className="dim" style={{ margin: 0 }}>Fans want these from shows you’re going to. Offer to grab one.</p>

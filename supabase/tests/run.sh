@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -221,3 +221,25 @@ svc "insert into attended(user_id,pitlog_show_id,date,lineup,venue,city) values 
 t "members see show history" '^1$' "$(as $H "select count(*) from attended where user_id='$A'")"
 t "signed-out can't see show history" 'permission denied' "$(anon "select count(*) from attended")"
 t "can't write show history from the browser" 'permission denied' "$(as $A "insert into attended(user_id,pitlog_show_id,date) values ('$A','x','2020-01-01')")"
+# ---- 0012: price board, ask a hero, push, digest, traffic ----
+S2=$(as $A "insert into shows(created_by,name,lineup,starts_on,venue,city) values ('$A','Price Night','{Ghost}','2031-06-01','Arena','Philadelphia, PA') returning id")
+t "anyone signed in logs a price" '^1$' "$(as $H "with i as (insert into merch_prices(show_id,user_id,item,price_cents) values ('$S2','$H','Tour tee',4500) returning 1) select count(*) from i")"
+t "prices are public" '^1$' "$(anon "select count(*) from merch_prices where show_id='$S2'")"
+t "can't log a price as someone else" 'row-level security' "$(as $A "insert into merch_prices(show_id,user_id,item,price_cents) values ('$S2','$H','Hoodie',8000)")"
+t "silly prices rejected" 'check constraint' "$(as $A "insert into merch_prices(show_id,user_id,item,price_cents) values ('$S2','$A','Tee',5)")"
+t "can't delete others' prices" '^1$' "$(as $A "delete from merch_prices where show_id='$S2'"; anon "select count(*) from merch_prices where show_id='$S2'")"
+t "can only ask heroes who said they can grab" 'row-level security' "$(as $A "insert into hero_requests(show_id,fan_id,hero_id,item) values ('$S2','$A','$H','Tee')")"
+as $H "insert into show_going(show_id,user_id,can_grab) values ('$S2','$H',true)" >/dev/null
+R1=$(as $A "insert into hero_requests(show_id,fan_id,hero_id,item,max_cents) values ('$S2','$A','$H','Tour tee',5000) returning id")
+t "fan asks a hero going to the show" '^[0-9a-f-]{36}$' "$R1"
+t "hero sees the request" '^1$' "$(as $H "select count(*) from hero_requests where id='$R1'")"
+t "others don't" '^0$' "$(as $X "select count(*) from hero_requests where id='$R1'")"
+t "can't ask yourself" 'check constraint|row-level' "$(as $H "insert into hero_requests(show_id,fan_id,hero_id,item) values ('$S2','$H','$H','Tee')")"
+t "browser can't change request status" 'permission denied' "$(as $H "update hero_requests set status='accepted' where id='$R1'")"
+t "push devices are server-only" 'permission denied' "$(as $A "select count(*) from push_subs")"
+t "digest switch is yours to change" '^1$' "$(as $A "with u as (update profiles set email_digest=false where id='$A' returning 1) select count(*) from u")"
+t "can't mark notices emailed" 'permission denied' "$(as $A "update notifications set emailed=true where user_id='$A'")"
+svc "select record_hit('/shows','$(printf 'a%.0s' {1..64})',false); select record_hit('/shows','$(printf 'a%.0s' {1..64})',true); select record_hit('/','$(printf 'b%.0s' {1..64})',false)" >/dev/null
+t "traffic counts views and visitors" '^2\|2\|1$' "$(svc "select (select views from traffic where path='/shows')||'|'||(select count(*) from traffic_visitors)||'|'||(select count(*) from traffic_visitors where signed_in)")"
+t "traffic is admin-only" 'permission denied' "$(as $A "select count(*) from traffic")"
+t "browser can't record hits directly" 'permission denied' "$(anon "select record_hit('/x','$(printf 'c%.0s' {1..64})',false)")"
