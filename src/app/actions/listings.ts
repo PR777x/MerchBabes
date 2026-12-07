@@ -148,7 +148,7 @@ export async function postDrop(form: FormData) {
   const dr = await tieShow(s, form, readDrop(form, '/drops/new'));
   if (await paymentsOn()) {
     const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
-    if (!me?.payouts_ready) back('/me', 'Set up payouts before you post a drop. That’s how you get paid.');
+    if (!me?.payouts_ready) back('/me/settings#payouts', 'Set up payouts before you post a drop. That’s how you get paid.');
   }
   if (await overLimit(s, 'drops', 'hero_id', user.id, 10)) back('/drops/new', 'You’ve posted a lot in the last hour. Try again later.');
   const photos = await newPhotos(s, user.id, form, '/drops/new', 3);

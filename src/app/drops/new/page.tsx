@@ -23,7 +23,7 @@ export default async function NewDrop({ searchParams }: { searchParams: Promise<
     <div className="wrap page" style={{ maxWidth: 820 }}>
       <h1>Post a hero drop</h1>
       <Banner sp={sp} />
-      {pay && !me?.payouts_ready && <div className="notice"><b>Set up payouts first.</b> Drops pay out to your Stripe account. <Link href="/me" style={{ color: 'var(--ember)' }}>Set up payouts →</Link></div>}
+      {pay && !me?.payouts_ready && <div className="notice"><b>Set up payouts first.</b> Drops pay out to your Stripe account. <Link href="/me/settings#payouts" style={{ color: 'var(--ember)' }}>Set up payouts →</Link></div>}
       <form action={postDrop} style={{ display: 'grid', gap: 18 }}>
         <DropFields d={d} shows={shows} />
         {!pay && <BetaNote />}

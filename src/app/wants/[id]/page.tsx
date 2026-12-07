@@ -91,7 +91,7 @@ export default async function WantPage({ params, searchParams }: Props) {
               : <><h3>Your offer is in</h3><p className="dim" style={{ margin: 0 }}>{usd(myOffer.price_cents)}{myOffer.note ? ` · ${myOffer.note}` : ''}. The fan will accept or decline.</p>
                 <form action={setOfferStatus.bind(null, id, myOffer.id, 'withdrawn')}><SubmitButton className="btn danger sm">Withdraw offer</SubmitButton></form></>
             ) : w.status !== 'open' ? <p className="dim" style={{ margin: 0 }}>{w.status === 'claimed' ? 'Another hero is grabbing this one.' : `This want is ${w.status}.`}</p>
-            : !canOffer ? <p style={{ margin: 0 }}>Going to this show? <Link href="/me" style={{ color: 'var(--ember)' }}>Set up payouts</Link> first so you can get paid, then offer to grab it.</p>
+            : !canOffer ? <p style={{ margin: 0 }}>Going to this show? <Link href="/me/settings#payouts" style={{ color: 'var(--ember)' }}>Set up payouts</Link> first so you can get paid, then offer to grab it.</p>
             : <form action={makeOffer.bind(null, id)} style={{ display: 'grid', gap: 12 }}>
                 <h3>Be the hero</h3>
                 <p className="dim" style={{ margin: 0 }}>{pay ? 'Your price covers the item and your time. Shipping is paid by the fan and the label is bought for you.' : 'Your price covers the item, your time and getting it to the fan. You’ll sort out payment and handoff with the fan in the thread.'}</p>

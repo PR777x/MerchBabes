@@ -95,7 +95,7 @@ export default async function Shows({ searchParams }: { searchParams: SP }) {
         {user && <div className="row" role="group" aria-label="Distance">
           <span className="mono faint" style={{ fontSize: 11 }}>Near {home ? home.n : 'you'}:</span>
           {home ? ([0, 25, 50, 100, 250] as const).map((d) => <Link key={d} className={`chip${near === d ? ' on' : ''}`} href={href({ near: d || null, n: null })}>{d ? `${d} mi` : 'Anywhere'}</Link>)
-            : <Link className="mono" href="/me#about" style={{ color: 'var(--ember)', fontSize: 13 }}>Set your home metro to filter by distance →</Link>}
+            : <Link className="mono" href="/me/edit#about" style={{ color: 'var(--ember)', fontSize: 13 }}>Set your home metro to filter by distance →</Link>}
         </div>}
         <div className="row" role="group" aria-label="Type">
           <Link className={`chip${kind === 'all' ? ' on' : ''}`} href={href({ kind: null, n: null })}>All<b>{total}</b></Link>

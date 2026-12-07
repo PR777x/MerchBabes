@@ -138,7 +138,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 <div className="mono dim">Your ship-from address · saved for future orders, never shown to fans</div>
                 <AddressFields prefix="from-" /><div><SubmitButton className="btn ghost" pendingText="Saving…">Save ship-from address</SubmitButton></div></form>
               : <form action={buyLabel.bind(null, id)} style={{ display: 'grid', gap: 12 }}>
-                <p style={{ margin: 0 }}>From: {shipFrom.name}, {shipFrom.city}, {shipFrom.state} · <Link href="/me#ship-from" style={{ color: 'var(--ember)' }}>change</Link></p>
+                <p style={{ margin: 0 }}>From: {shipFrom.name}, {shipFrom.city}, {shipFrom.state} · <Link href="/me/settings#ship-from" style={{ color: 'var(--ember)' }}>change</Link></p>
                 <label className="f"><span>Package</span><select className="inp" id="parcel" name="parcel">{Object.entries(PARCELS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}</select></label>
                 <div><SubmitButton pendingText="Buying label…">Buy the cheapest tracked label</SubmitButton></div>
                 <p className="faint" style={{ margin: 0, fontSize: 13 }}>MerchBabes pays for the label. It’s a 4×6 PDF.</p>

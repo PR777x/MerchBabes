@@ -34,7 +34,7 @@ export function VenuePanel({ venue, address, city, homeMetro, signedIn }: { venu
   let body: React.ReactNode = null;
   if (!signedIn) body = null;
   else if (!dest) body = <p className="faint" style={{ margin: 0, fontSize: 13 }}>Distance isn’t available for “{city}”. It works for major US, Canadian and UK cities.</p>;
-  else if (!home) body = <p className="dim" style={{ margin: 0, fontSize: 14 }}>Set your home metro on <Link href="/me#about" style={{ color: 'var(--ember)' }}>My Pass</Link> to see the distance and travel times.</p>;
+  else if (!home) body = <p className="dim" style={{ margin: 0, fontSize: 14 }}>Set your home metro on <Link href="/me/edit#about" style={{ color: 'var(--ember)' }}>My Pass</Link> to see the distance and travel times.</p>;
   else {
     const mi = miles(home, dest);
     if (mi < 3) body = <p style={{ margin: 0 }}>It’s in your home metro. No trip needed.</p>;

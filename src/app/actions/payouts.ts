@@ -8,7 +8,7 @@ import { back } from './util';
 
 /** Creates the hero's Stripe Express account if needed, then sends them to Stripe's hosted onboarding. */
 export async function startPayouts() {
-  const user = await requireUser('/me');
+  const user = await requireUser('/me/settings');
   const svc = admin();
   const { data: p } = await svc.from('profiles').select('stripe_account_id').eq('id', user.id).single();
   let account = p?.stripe_account_id as string | null;
@@ -23,15 +23,15 @@ export async function startPayouts() {
   }
   const link = await stripe().accountLinks.create({
     account, type: 'account_onboarding',
-    refresh_url: `${env.siteUrl}/me?payouts=retry`, return_url: `${env.siteUrl}/me?payouts=done`,
+    refresh_url: `${env.siteUrl}/me/settings?payouts=retry`, return_url: `${env.siteUrl}/me/settings?payouts=done`,
   });
   redirect(link.url);
 }
 
 export async function openStripeDashboard() {
-  const user = await requireUser('/me');
+  const user = await requireUser('/me/settings');
   const { data: p } = await admin().from('profiles').select('stripe_account_id').eq('id', user.id).single();
-  if (!p?.stripe_account_id) back('/me', 'Set up payouts first.');
+  if (!p?.stripe_account_id) back('/me/settings#payouts', 'Set up payouts first.');
   const login = await stripe().accounts.createLoginLink(p.stripe_account_id);
   redirect(login.url);
 }
