@@ -1,4 +1,4 @@
-import { publicDb } from '@/lib/supabase/public';
+import { admin } from '@/lib/supabase/admin';
 import { importToken, json } from '@/lib/importAuth';
 
 export const dynamic = 'force-dynamic';
@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: Request) {
   const token = importToken(req);
   if (!token) return json({ error: 'Missing import code' }, 401);
-  const { data, error } = await publicDb().rpc('daily_jobs', { p_token: token });
+  const { data, error } = await admin().rpc('daily_jobs', { p_token: token });
   if (error) return json({ error: error.message }, error.code === '42501' ? 403 : 500);
   return json(data);
 }

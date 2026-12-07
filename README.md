@@ -48,7 +48,7 @@ update app_settings set value = 800 where key = 'fee_bps';  -- 8%
 You need accounts on **Supabase**, **Stripe**, **Shippo**, **Vercel** and **GitHub**. Stay in test mode everywhere until the full flow works.
 
 ### 1. Supabase
-1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`, `0005_beta_and_notifications.sql`, `0006_shows_profiles_follows.sql`, `0007_catalog_bands_reviews.sql`, `0008_fix_daily_jobs.sql`.
+1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`, `0005_beta_and_notifications.sql`, `0006_shows_profiles_follows.sql`, `0007_catalog_bands_reviews.sql`, `0008_fix_daily_jobs.sql`, `0009_faster_daily_jobs.sql`.
 2. **Authentication → Providers**: Email is on by default. Google and Apple are optional and need their own OAuth credentials. The sign-in buttons show a friendly error until they're configured.
 3. **Authentication → URL Configuration**: set the Site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` (plus `http://localhost:3000/auth/callback` for local dev) to the redirect URLs.
 4. Sign in once on the deployed site, then make yourself admin:
