@@ -14,7 +14,7 @@ export default function OgImage() {
         </div>
         <div style={{ fontSize: 92, fontWeight: 800, lineHeight: 1, marginTop: 40, textTransform: 'uppercase' }}>Can’t make the show?</div>
         <div style={{ fontSize: 92, fontWeight: 800, lineHeight: 1, color: '#f27d26', textTransform: 'uppercase' }}>A fan in the pit can.</div>
-        <div style={{ fontSize: 34, marginTop: 36, color: 'rgba(242,242,240,.7)' }}>Your money is held until the merch is in your hands.</div>
+        <div style={{ fontSize: 34, marginTop: 36, color: 'rgba(242,242,240,.7)' }}>Tour dates, band pages, and fans grabbing merch for fans.</div>
       </div>
     ),
     size,

@@ -1,0 +1,31 @@
+# Pulls tour dates, festivals and cons from Ticketmaster every morning and saves them to merchbabes.com.
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   TICKETMASTER_API_KEY  the Consumer Key from developer.ticketmaster.com → My Apps
+#   MB_IMPORT_TOKEN       the code the 0007 database update printed
+# Run it any time from the Actions tab → "Import shows" → Run workflow.
+name: Import shows
+
+on:
+  schedule:
+    - cron: '23 10 * * *'   # 5:23 AM Eastern (10:23 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the import parser
+        run: node --test scripts/catalog.test.mjs
+      - name: Import
+        run: node scripts/import-shows.mjs
+        env:
+          TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
+          MB_IMPORT_TOKEN: ${{ secrets.MB_IMPORT_TOKEN }}

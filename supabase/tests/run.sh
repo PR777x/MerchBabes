@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -161,3 +161,51 @@ t "show reports allowed" '^1$' "$(as $H "with i as (insert into reports(reporter
 svc "update profiles set banned=true where id='$X'" >/dev/null
 t "suspended can't add shows" 'suspended' "$(as $X "insert into shows(created_by,name,starts_on,venue,city) values ('$X','Nope','2030-01-01','V','Philly')")"
 svc "update profiles set banned=false where id='$X'" >/dev/null
+# ---- 0007: imported tour dates, band profiles, reviews, daily jobs ----
+t "import rejects a wrong code" 'not accepted' "$(anon "select import_catalog('nope','[]'::jsonb)")"
+TOK=$($P -c "select rotate_import_token()" | pick)
+t "signed-in users can't make import codes" 'permission denied' "$(as $A "select rotate_import_token()")"
+TMR=$($P -c "select ((now() at time zone 'America/New_York')::date + 1)::text" | pick)
+EV="[{\"id\":\"tm1\",\"kind\":\"concert\",\"name\":\"Ghost: Skeletour\",\"lineup\":[\"Ghost\",\"Spiritbox\"],\"date\":\"$TMR\",\"time\":\"19:30\",\"venue\":\"Wells Fargo Center\",\"city\":\"Philadelphia, PA\",\"url\":\"https://www.ticketmaster.com/e/1\",\"image\":\"https://s1.ticketm.net/dam/a/1.jpg\"},
+{\"id\":\"tm2\",\"name\":\"Bad Poster\",\"lineup\":[\"Tool\"],\"date\":\"2031-01-02\",\"venue\":\"Arena\",\"city\":\"Boston, MA\",\"url\":\"javascript:alert(1)\",\"image\":\"https://evil.example/x.jpg\"},
+{\"id\":\"tm3\",\"name\":\"No venue\",\"date\":\"2031-01-02\",\"city\":\"Boston, MA\"}]"
+AR='[{"name":"Ghost","tm_id":"K8","image":"https://s1.ticketm.net/g.jpg","genre":"Metal","links":{"homepage":"https://ghost-official.com","instagram":"javascript:x","bogus":"https://x.y"}}]'
+t "import adds new shows, skips bad rows" '"new": 2.*"skipped": 1' "$(anon "select import_catalog('$TOK','$EV'::jsonb,'$AR'::jsonb)")"
+t "imported show has no owner, lineup key" '^ticketmaster\|true\|\|ghost\|spiritbox\|$' "$(anon "select source||'|'||(created_by is null)::text||'|'||lineup_key from shows where external_id='tm1'")"
+t "Ticketmaster poster kept, bad links dropped" '^true\|true\|true$' "$(anon "select (poster_url like 'https://s1.ticketm.net/%')::text||'|'||(select poster_url is null and ticket_url is null from shows where external_id='tm2')::text||'|'||(select (links ? 'homepage') and not (links ? 'instagram') and not (links ? 'bogus') from artists where key='ghost')::text from shows where external_id='tm1'")"
+t "re-import updates instead of duplicating" '"updated": 3|"updated": 2' "$(anon "select import_catalog('$TOK','$EV'::jsonb)")"
+t "still one copy of each" '^1$' "$(anon "select count(*) from shows where external_id='tm1'")"
+TM1=$(anon "select id from shows where external_id='tm1'")
+t "nobody can edit an imported show" '^0$' "$(as $A "with u as (update shows set name='x' where id='$TM1' returning 1) select count(*) from u")"
+CAN="[{\"id\":\"tm1\",\"name\":\"Ghost: Skeletour\",\"lineup\":[\"Ghost\"],\"date\":\"$TMR\",\"venue\":\"Wells Fargo Center\",\"city\":\"Philadelphia, PA\",\"cancelled\":true,\"note\":\"Cancelled\"}]"
+anon "select import_catalog('$TOK','$CAN'::jsonb)" >/dev/null
+t "Ticketmaster cancellation carries over" '^cancelled$' "$(anon "select status from shows where id='$TM1'")"
+anon "select import_catalog('$TOK','$EV'::jsonb)" >/dev/null
+t "and un-cancels when it's back" '^listed$' "$(anon "select status from shows where id='$TM1'")"
+US=$(as $H "insert into shows(created_by,name,lineup,starts_on,venue,city) values ('$H','Mastodon live','{Mastodon}','2031-03-03','The Fillmore','Philadelphia, PA') returning id")
+LNK='[{"id":"tm9","name":"Mastodon","lineup":["Mastodon"],"date":"2031-03-03","venue":"The Fillmore","city":"Philadelphia, PA","url":"https://www.ticketmaster.com/e/9"}]'
+t "fan-listed show gets linked, not duplicated" '"linked": 1' "$(anon "select import_catalog('$TOK','$LNK'::jsonb)")"
+t "linked show keeps its owner, gains tickets" "^$H\|https://www.ticketmaster.com/e/9$" "$(anon "select created_by||'|'||ticket_url from shows where id='$US'")"
+svc "update shows set status='removed' where external_id='tm2'" >/dev/null
+anon "select import_catalog('$TOK','$EV'::jsonb)" >/dev/null
+t "admin-removed imports stay removed" '^removed$' "$(svc "select status from shows where external_id='tm2'")"
+t "band profiles are public, slugged" '^ghost$' "$(anon "select slug from artists where key='ghost'")"
+t "clients can't write band profiles" 'permission denied' "$(as $A "update artists set bio='x' where key='ghost'")"
+t "clients can't set band bios via function" 'permission denied' "$(as $A "select set_artist_profile('Ghost','x',null,null,1)")"
+t "server sets band bio" '^Swedish band$' "$(svc "select set_artist_profile('Ghost','Swedish band','https://en.wikipedia.org/wiki/Ghost_(Swedish_band)',null,10); select bio from artists where key='ghost'")"
+as $H "insert into show_going(show_id,user_id,can_grab) values ('$TM1','$H',true)" >/dev/null
+as $X "insert into follows(user_id,artist) values ('$X','ghost')" >/dev/null
+YST=$($P -c "select ((now() at time zone 'America/New_York')::date - 1)::text" | pick)
+W9=$(as $A "insert into wants(owner_id,artist,item,show_date) values ('$A','Ghost','Tee','$YST') returning id")
+t "daily job sends reminder + nudge" '"nudges": 1.*"reminders": 1|"reminders": 1.*"nudges": 1' "$(anon "select daily_jobs('$TOK')")"
+t "daily job doesn't repeat itself" '"nudges": 0.*"reminders": 0|"reminders": 0.*"nudges": 0' "$(anon "select daily_jobs('$TOK')")"
+t "goer got the reminder" '^1$' "$(as $H "select count(*) from notifications where title like 'Tomorrow:%'")"
+t "band counts refreshed" '^1\|1$' "$(anon "select upcoming_count||'|'||followers from artists where key='ghost'")"
+t "daily job needs the code" 'not accepted' "$(anon "select daily_jobs('x')")"
+t "can't review a deal you weren't in" 'row-level security' "$(as $H "insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D5','$H','$X','up')")"
+t "can't review an unfinished deal" 'row-level security' "$(as $A "insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D6','$A','$X','up')")"
+t "can't review yourself" 'row-level security' "$(as $A "insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D5','$A','$A','up')")"
+t "fan reviews the hero after a completed deal" '^1$' "$(as $A "with i as (insert into reviews(order_id,reviewer_id,subject_id,rating,body) values ('$D5','$A','$X','up','Fast and friendly') returning 1) select count(*) from i")"
+t "one review per deal" 'duplicate key' "$(as $A "insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D5','$A','$X','down')")"
+t "hero reviews the fan" '^1$' "$(as $X "with i as (insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D5','$X','$A','up') returning 1) select count(*) from i")"
+t "reviews are public" '^2$' "$(anon "select count(*) from reviews where order_id='$D5'")"

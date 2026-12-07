@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { bandHref } from '@/lib/slug';
 import { notFound } from 'next/navigation';
 import { db, currentUser } from '@/lib/supabase/server';
 import { people } from '@/lib/people';
@@ -52,6 +53,7 @@ export default async function DropPage({ params, searchParams }: Props) {
   const sizes = (d.sizes as string[]) ?? [];
   const path = `/drops/${id}`;
   const followed = await followedSet(s, user?.id, [d.artist]);
+  const { data: matches } = await s.from('wants').select('id,item,max_cents,city,size').eq('status', 'open').ilike('artist', d.artist.trim().replace(/[\\%_]/g, (c: string) => `\\${c}`)).neq('owner_id', d.hero_id).order('created_at', { ascending: false }).limit(6);
   const canPost = !!user && (mine || !!myClaim) && d.status !== 'removed';
 
   return (
@@ -110,7 +112,9 @@ export default async function DropPage({ params, searchParams }: Props) {
             <div><span>Date</span><b>{fmtDate(d.show_date) || '—'}</b></div><div><span>City</span><b>{d.city || '—'}</b></div>
             {d.notes && <div className="wide"><span>Proof and notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{d.notes}</b></div>}
           </div>
-          <Link className="mono" href={`/shop/${encodeURIComponent(d.artist.toLowerCase().replace(/\s+/g, '-'))}`} style={{ color: 'var(--ember)' }}>More {d.artist} merch →</Link>
+          {!!matches?.length && d.status === 'available' && <section style={{ display: 'grid', gap: 8 }}><h3>Fans who want {d.artist} merch · {matches.length}</h3>
+            <div className="list">{matches.map((m: any) => <Link key={m.id} className="li" href={`/wants/${m.id}`}><div><div className="t">{m.item}</div><div className="s">{m.max_cents ? `up to ${usd(m.max_cents)}` : 'open bounty'}{m.size && m.size !== 'None' ? ` · ${m.size}` : ''}{m.city ? ` · ${m.city}` : ''}</div></div><span className="mono faint">Offer →</span></Link>)}</div></section>}
+          <Link className="mono" href={bandHref(d.artist)} style={{ color: 'var(--ember)' }}>More {d.artist} merch →</Link>
           <FollowButton artist={d.artist} following={followed.has(d.artist.toLowerCase())} returnTo={path} signedIn={!!user} />
           {user && !mine && <ReportForm kind="drop" id={id} returnTo={path} />}
         </div>

@@ -4,6 +4,7 @@ import { Bebas_Neue, Inter, JetBrains_Mono } from 'next/font/google';
 import { currentUser, db } from '@/lib/supabase/server';
 import { isDefaultHandle } from '@/lib/format';
 import { Avatar } from '@/components/ui';
+import { paymentsOn } from '@/lib/settings';
 import './globals.css';
 
 const display = Bebas_Neue({ weight: '400', subsets: ['latin'], variable: '--font-display' });
@@ -13,13 +14,13 @@ const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono' });
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
   title: 'MerchBabes',
-  description: 'Fans grab concert merch for fans. Payment is held until it’s in your hands.',
+  description: 'Can’t make the show? Fans at the show grab tour merch for fans who can’t. Tour dates, band pages and merch wants in one place.',
 };
 
 export const viewport: Viewport = { themeColor: '#0c0c0c' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const user = await currentUser();
+  const [user, pay] = await Promise.all([currentUser(), paymentsOn()]);
   const s = user ? await db() : null;
   const [{ data: me }, unread] = s && user ? await Promise.all([
     s.from('profiles').select('handle,display_name,avatar_url').eq('id', user.id).maybeSingle(),
@@ -48,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {me && isDefaultHandle(me.handle) && <div className="nudge"><div className="wrap row" style={{ justifyContent: 'space-between' }}><span>Pick a handle and name so people know who they’re trading with.</span><Link className="btn sm" href="/welcome">Finish your profile</Link></div></div>}
         <main id="main">{children}</main>
         <footer className="foot"><div className="wrap row" style={{ justifyContent: 'space-between' }}>
-          <span>MerchBabes · fans grab merch for fans. Payment is held until the fan confirms it arrived.</span>
+          <span>MerchBabes · fans grab merch for fans.{pay ? ' Payment is held until the fan confirms it arrived.' : ' Beta: deals are arranged directly between fans.'}</span>
           <nav className="row" aria-label="Legal"><Link href="/rules">House rules</Link><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link></nav>
         </div></footer>
       </body>

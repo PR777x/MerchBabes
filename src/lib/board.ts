@@ -3,10 +3,18 @@ export const cleanSearch = (q: string) => q.replace(/[,()*%_\\"']/g, ' ').replac
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * Several "any of these" groups that must all hold, as ONE PostgREST or-filter value.
+ * Use it instead of chaining .or() calls: allOf('a.eq.1,b.eq.2', 'c.eq.3') → and(or(a.eq.1,b.eq.2),or(c.eq.3)).
+ */
+export function allOf(...groups: (string | null | undefined | false)[]) {
+  const g = groups.filter((x): x is string => !!x);
+  return `and(${g.map((x) => `or(${x})`).join(',')})`;
+}
+
 /** Wants for shows that already happened drop off the board; wants without a date stay. */
-export function liveDateFilter(search: string | null) {
-  const date = `or(show_date.is.null,show_date.gte.${today()})`;
-  return search ? `and(${date},or(${search}))` : `and(${date})`;
+export function liveDateFilter(search: string | null, ...extra: (string | null | undefined | false)[]) {
+  return allOf(`show_date.is.null,show_date.gte.${today()}`, search, ...extra);
 }
 
 export function searchFilter(q: string) {

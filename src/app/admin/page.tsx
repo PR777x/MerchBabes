@@ -33,6 +33,13 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
     count(svc.from('orders').select('id', { count: 'exact', head: true })),
     count(svc.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'released')),
   ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const [lastSync, nImported, nBands] = await Promise.all([
+    svc.from('shows').select('synced_at').not('synced_at', 'is', null).order('synced_at', { ascending: false }).limit(1).then((r: any) => r.data?.[0]?.synced_at as string | undefined),
+    count(svc.from('shows').select('id', { count: 'exact', head: true }).eq('source', 'ticketmaster').eq('status', 'listed').gte('starts_on', today)),
+    count(svc.from('artists').select('key', { count: 'exact', head: true })),
+  ]);
+  const syncAge = lastSync ? (Date.now() - new Date(lastSync).getTime()) / 3600e3 : null;
   const hourAgo = new Date(Date.now() - 3600e3).toISOString();
   const [{ data: disputed }, { data: stuck }, { data: failures }, { data: recent }, { data: reports }] = await Promise.all([
     svc.from('orders').select('*').eq('status', 'disputed').order('updated_at'),
@@ -68,6 +75,12 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
         {[['Users', nUsers], ['Suspended', nSuspended], ['Open wants', nWants], ['Live drops', nDrops], ['Orders', nOrders], ['Completed', nDone]].map(([l, v]) => (
           <div key={String(l)}><b>{v}</b><span>{l}</span></div>))}
       </div>
+      <section className="panel">
+        <div className="row" style={{ justifyContent: 'space-between' }}><h3>Daily tour-date import</h3>
+          <span className={`st ${syncAge === null ? 'disputed' : syncAge > 30 ? 'claimed' : 'released'}`}>{syncAge === null ? 'Not run yet' : syncAge > 30 ? 'Overdue' : 'Healthy'}</span></div>
+        <p className="dim" style={{ margin: 0 }}>{lastSync ? `Last saved ${fmtWhen(lastSync)} · ${nImported} upcoming imported shows · ${nBands} band profiles.` : 'No imported shows yet.'}
+          {(syncAge === null || syncAge > 30) && ' Check GitHub → Actions → “Import shows”. It needs the TICKETMASTER_API_KEY and MB_IMPORT_TOKEN secrets.'}</p>
+      </section>
       <h2>Reports · {openReports.length}</h2>
       {openReports.length ? openReports.map((r) => (
         <div key={r.id} className="panel">

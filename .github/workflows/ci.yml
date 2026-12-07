@@ -6,7 +6,7 @@ name: Lockfile and build check
 on:
   push:
     branches: [main]
-    paths: ['package.json', 'src/**', 'middleware.ts', 'next.config.ts', 'tsconfig.json', '.github/workflows/ci.yml']
+    paths: ['package.json', 'src/**', 'scripts/**', 'middleware.ts', 'next.config.ts', 'tsconfig.json', '.github/workflows/ci.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,8 @@ jobs:
             git commit -m "Update package-lock.json"
             git push
           fi
+      - name: Import parser tests
+        run: node --test scripts/catalog.test.mjs
       - name: Type-check
         run: npx tsc --noEmit
       - name: Build

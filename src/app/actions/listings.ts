@@ -7,7 +7,7 @@ import { text, toCents } from '@/lib/format';
 import { back, friendly, overLimit } from './util';
 import { paymentsOn } from '@/lib/settings';
 import { notify } from '@/lib/notify';
-import { alertFollowers } from '@/lib/alerts';
+import { alertNewDrop, alertNewWant } from '@/lib/alerts';
 import { usd } from '@/lib/format';
 
 const SIZES = ['None','XXS','XS','S','M','L','XL','2XL','3XL','4XL','One Size','Custom'];
@@ -57,7 +57,7 @@ export async function postWant(form: FormData) {
   const [photo] = await newPhotos(s, user.id, form, '/wants/new', 1);
   const { data, error } = await s.from('wants').insert({ owner_id: user.id, ...w, photo_url: photo ?? null }).select('id').single();
   if (error) back('/wants/new', friendly(error));
-  await alertFollowers([w.artist], user.id, { title: `New want: ${w.artist} — ${w.item}`, body: `A fan wants it${w.show_name ? ` from ${w.show_name}` : ''}${w.city ? ` in ${w.city}` : ''}. Heading there? Offer to grab it.`, link: `/wants/${data.id}` });
+  await alertNewWant({ id: data.id, artist: w.artist, item: w.item, show_id: w.show_id, show_name: w.show_name, city: w.city }, user.id);
   revalidatePath('/');
   redirect(`/wants/${data.id}?m=${encodeURIComponent('Your want is on the board.')}`);
 }
@@ -78,12 +78,13 @@ export async function updateWant(wantId: string, form: FormData) {
   back(`/wants/${wantId}`, 'Want updated.', 'm');
 }
 
-export async function setWantStatus(wantId: string, status: 'open' | 'cancelled') {
-  await requireUser(`/wants/${wantId}`);
+export async function setWantStatus(wantId: string, status: 'open' | 'cancelled', returnTo?: string) {
+  const to = returnTo?.startsWith('/') ? returnTo : `/wants/${wantId}`;
+  await requireUser(to);
   const s = await db();
   const { error } = await s.from('wants').update({ status }).eq('id', wantId);
-  if (error) back(`/wants/${wantId}`, friendly(error));
-  back(`/wants/${wantId}`, status === 'open' ? 'Want reopened.' : 'Want cancelled.', 'm');
+  if (error) back(to, friendly(error));
+  back(to, status === 'open' ? 'Want reopened.' : 'Want closed.', 'm');
 }
 
 export async function makeOffer(wantId: string, form: FormData) {
@@ -153,7 +154,7 @@ export async function postDrop(form: FormData) {
   const photos = await newPhotos(s, user.id, form, '/drops/new', 3);
   const { data, error } = await s.from('drops').insert({ hero_id: user.id, ...dr, photo_urls: photos }).select('id').single();
   if (error) back('/drops/new', friendly(error));
-  await alertFollowers([dr.artist], user.id, { title: `New drop: ${dr.artist} — ${dr.item}`, body: `${usd(dr.price_cents)} · qty ${dr.qty}${dr.show_name ? ` · ${dr.show_name}` : ''}${dr.city ? ` · ${dr.city}` : ''}. Claim it before it’s gone.`, link: `/drops/${data.id}` });
+  await alertNewDrop({ id: data.id, artist: dr.artist, item: dr.item, price: usd(dr.price_cents), show_name: dr.show_name, city: dr.city }, user.id);
   revalidatePath('/');
   redirect(`/drops/${data.id}?m=${encodeURIComponent('Your drop is live.')}`);
 }
@@ -178,12 +179,13 @@ export async function updateDrop(dropId: string, form: FormData) {
   back(`/drops/${dropId}`, 'Drop updated.', 'm');
 }
 
-export async function setDropStatus(dropId: string, status: 'available' | 'closed') {
-  await requireUser(`/drops/${dropId}`);
+export async function setDropStatus(dropId: string, status: 'available' | 'closed', returnTo?: string) {
+  const to = returnTo?.startsWith('/') ? returnTo : `/drops/${dropId}`;
+  await requireUser(to);
   const s = await db();
   const { error } = await s.from('drops').update({ status }).eq('id', dropId);
-  if (error) back(`/drops/${dropId}`, friendly(error));
-  back(`/drops/${dropId}`, status === 'closed' ? 'Drop closed.' : 'Drop reopened.', 'm');
+  if (error) back(to, friendly(error));
+  back(to, status === 'closed' ? 'Drop closed.' : 'Drop reopened.', 'm');
 }
 
 export async function claimDrop(dropId: string, form: FormData) {
@@ -262,6 +264,9 @@ export async function saveWelcome(next: string, form: FormData) {
   const s = await db();
   const { error } = await s.from('profiles').update({ handle, display_name: display, home_metro: text(form.get('home_metro'), 60), bio: text(form.get('bio'), 200) }).eq('id', user.id);
   if (error) back(back_, error.code === '23505' ? 'That handle is taken. Try another.' : friendly(error));
+  // Optional starter follows: "Ghost, Spiritbox" → up to 10 bands. Ignored if follows aren't set up yet.
+  const bands = [...new Map(String(form.get('bands') ?? '').split(/[,\n]/).map((b) => b.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).map((b) => [b.toLowerCase(), b] as const)).values()].slice(0, 10);
+  if (bands.length) await s.from('follows').insert(bands.map((artist) => ({ user_id: user.id, artist })));
   const dest = next.startsWith('/') && !next.startsWith('//') ? next : '/';
   redirect(`${dest}${dest.includes('?') ? '&' : '?'}m=${encodeURIComponent(`Welcome, ${display}.`)}`);
 }

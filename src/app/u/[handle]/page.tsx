@@ -9,6 +9,8 @@ import { dateRange, todayISO } from '@/lib/shows';
 import { Banner, RepMeter, Stamp } from '@/components/ui';
 import { ReportForm } from '@/components/ReportForm';
 import { ArtistChip, ProfileBanner, RingAvatar } from '@/components/ProfileBits';
+import { ReviewList, type Review } from '@/components/Reviews';
+import { people } from '@/lib/people';
 
 type Props = { params: Promise<{ handle: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 type Going = { can_grab: boolean; shows: { id: string; name: string; starts_on: string; ends_on: string | null; venue: string; city: string; status: string } | null };
@@ -26,14 +28,17 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   const s = await db();
   const p = await loadProfile(s, 'handle', handle.toLowerCase());
   if (!p) notFound();
-  const [{ data: r }, { data: wants }, { data: drops }, { count: fulfilled }, follows, going] = await Promise.all([
+  const [{ data: r }, { data: wants }, { data: drops }, { count: fulfilled }, follows, going, { data: revs }] = await Promise.all([
     s.from('reputation').select('hero_points,fan_points').eq('id', p.id).maybeSingle(),
     s.from('wants').select('id,artist,item,max_cents,show_name,city,show_date,status,created_at').eq('owner_id', p.id).in('status', ['open', 'claimed']).order('created_at', { ascending: false }).limit(12),
     s.from('drops').select('id,artist,item,price_cents,qty,availability,show_name,city,show_date,created_at').eq('hero_id', p.id).eq('status', 'available').order('created_at', { ascending: false }).limit(12),
     s.from('wants').select('id', { count: 'exact', head: true }).eq('owner_id', p.id).eq('status', 'fulfilled'),
     s.from('follows').select('artist').eq('user_id', p.id).order('artist').limit(100),
     user ? s.from('show_going').select('can_grab,shows(id,name,starts_on,ends_on,venue,city,status)').eq('user_id', p.id) : Promise.resolve({ data: null, error: null }),
+    s.from('reviews').select('id,reviewer_id,subject_id,rating,body,created_at').eq('subject_id', p.id).order('created_at', { ascending: false }).limit(50),
   ]);
+  const reviews = (revs ?? []) as Review[];
+  const rp = await people(reviews.filter((x) => x.body).slice(0, 8).map((x) => x.reviewer_id));
   const name = p.display_name || `@${p.handle}`;
   const me = user?.id === p.id;
   const hero = r?.hero_points ?? 0, fan = r?.fan_points ?? 0;
@@ -69,6 +74,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
       </section>
 
       <RepMeter hero={hero} fan={fan} />
+      <ReviewList reviews={reviews} names={rp.names} handles={rp.handles} />
 
       {p.about && <section className="panel"><h2>About</h2><p style={{ margin: 0, whiteSpace: 'pre-wrap', maxWidth: '68ch' }}>{p.about}</p></section>}
 

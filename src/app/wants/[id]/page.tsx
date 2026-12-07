@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { bandHref } from '@/lib/slug';
 import { notFound } from 'next/navigation';
 import { db, currentUser } from '@/lib/supabase/server';
 import { people } from '@/lib/people';
@@ -46,6 +47,10 @@ export default async function WantPage({ params, searchParams }: Props) {
   const pending = offers.filter((o) => o.status === 'pending').sort((a, b) => (p.rep[b.hero_id]?.hero ?? 0) - (p.rep[a.hero_id]?.hero ?? 0));
   const path = `/wants/${id}`;
   const followed = await followedSet(s, user?.id, [w.artist]);
+  const [{ data: matches }, { count: grabbers }] = await Promise.all([
+    s.from('drops').select('id,item,price_cents,qty,city,hero_id').eq('status', 'available').ilike('artist', w.artist.trim().replace(/[\\%_]/g, (c: string) => `\\${c}`)).neq('hero_id', w.owner_id).order('created_at', { ascending: false }).limit(6),
+    user && w.show_id ? s.from('show_going').select('user_id', { count: 'exact', head: true }).eq('show_id', w.show_id).eq('can_grab', true) : Promise.resolve({ count: 0 }),
+  ]);
   const canPost = !!user && (mine || !!myOffer) && !['fulfilled', 'cancelled', 'removed'].includes(w.status);
   const canOffer = !pay || !!me?.payouts_ready;
 
@@ -104,7 +109,10 @@ export default async function WantPage({ params, searchParams }: Props) {
             <div><span>Venue</span><b>{w.venue || '—'}</b></div><div><span>City</span><b>{w.city || '—'}</b></div>
             {w.notes && <div className="wide"><span>Notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{w.notes}</b></div>}
           </div>
-          <Link className="mono" href={`/shop/${encodeURIComponent(w.artist.toLowerCase().replace(/\s+/g, '-'))}`} style={{ color: 'var(--ember)' }}>More {w.artist} merch →</Link>
+          {!!grabbers && w.status === 'open' && <div className="notice" style={{ margin: 0 }}><b>{grabbers} hero{grabbers === 1 ? '' : 'es'} going to this show can grab merch</b> and {grabbers === 1 ? 'was' : 'were'} alerted. <Link href={`/shows/${w.show_id}`} style={{ color: 'var(--ember)' }}>See the show →</Link></div>}
+          {!!matches?.length && w.status === 'open' && <section style={{ display: 'grid', gap: 8 }}><h3>Drops that might match · {matches.length}</h3>
+            <div className="list">{matches.map((m: any) => <Link key={m.id} className="li" href={`/drops/${m.id}`}><div><div className="t">{m.item}</div><div className="s">{usd(m.price_cents)} · qty {m.qty}{m.city ? ` · ${m.city}` : ''}</div></div><span className="mono faint">Claim →</span></Link>)}</div></section>}
+          <Link className="mono" href={bandHref(w.artist)} style={{ color: 'var(--ember)' }}>More {w.artist} merch →</Link>
           <FollowButton artist={w.artist} following={followed.has(w.artist.toLowerCase())} returnTo={path} signedIn={!!user} />
           {user && !mine && <ReportForm kind="want" id={id} returnTo={path} />}
         </div>

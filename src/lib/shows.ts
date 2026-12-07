@@ -4,12 +4,13 @@ export const KINDS: Record<string, string> = {
 };
 
 export type Show = {
-  id: string; created_by: string; kind: string; name: string; lineup: string[]; starts_on: string; ends_on: string | null;
+  id: string; created_by: string | null; kind: string; name: string; lineup: string[]; starts_on: string; ends_on: string | null;
   doors: string; venue: string; address: string; city: string; notes: string; poster_url: string | null;
   status: 'listed' | 'cancelled' | 'removed'; going_count: number; created_at: string;
+  source?: 'user' | 'ticketmaster'; ticket_url?: string | null; status_note?: string;
 };
 
-export const SHOW_COLS = 'id,created_by,kind,name,lineup,starts_on,ends_on,doors,venue,address,city,notes,poster_url,status,going_count,created_at';
+export const SHOW_COLS = 'id,created_by,kind,name,lineup,starts_on,ends_on,doors,venue,address,city,notes,poster_url,status,going_count,created_at,source,ticket_url,status_note';
 
 /** Today in US Eastern time as YYYY-MM-DD, so a show stays "upcoming" through its own evening. */
 export function todayISO() {
@@ -28,6 +29,9 @@ export function dateRange(s: Pick<Show, 'starts_on' | 'ends_on'>) {
   if (!s.ends_on || s.ends_on === s.starts_on) return f(s.starts_on, yr);
   return `${f(s.starts_on, false)} – ${f(s.ends_on, yr || !s.ends_on.startsWith(thisYear))}`;
 }
+
+/** "doors 7:00 PM" for fan-listed shows; Ticketmaster gives the start time instead. */
+export const timeLabel = (s: Pick<Show, 'doors' | 'source'>) => (s.doors ? `${s.source === 'ticketmaster' ? 'starts' : 'doors'} ${doorsLabel(s.doors)}` : '');
 
 export const doorsLabel = (t: string) => {
   if (!t) return '';

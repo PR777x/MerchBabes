@@ -6,7 +6,8 @@ import { isAdmin } from '@/lib/supabase/admin';
 import { people } from '@/lib/people';
 import { addBoothPhotos, removeBoothPhoto, setGoing, setShowCancelled } from '@/app/actions/shows';
 import { setListingRemoved } from '@/app/actions/safety';
-import { KINDS, SHOW_COLS, dateRange, doorsLabel, isPast, type Show } from '@/lib/shows';
+import { KINDS, SHOW_COLS, dateRange, timeLabel, isPast, type Show } from '@/lib/shows';
+import { bandHref } from '@/lib/slug';
 import { ago } from '@/lib/format';
 import { env } from '@/lib/env';
 import { Avatar, Banner, Who } from '@/components/ui';
@@ -48,6 +49,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
     user ? s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle() : Promise.resolve({ data: null }),
     user ? isAdmin(user.id) : Promise.resolve(false),
   ]);
+  // Wants typed in by hand for the same band on the same date count too, even if not tied to this listing.
+  const loose = e.lineup.length ? (await s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at')
+    .is('show_id', null).eq('status', 'open').eq('show_date', e.starts_on)
+    .or(e.lineup.slice(0, 8).map((a) => `artist.ilike."${a.replace(/["\\%_*]/g, '')}"`).join(',')).limit(24)).data ?? [] : [];
+  const allWants = [...(wants ?? []), ...loose.filter((x: { id: string }) => !(wants ?? []).some((w: { id: string }) => w.id === x.id))];
   const goers = (goingRows ?? []) as { user_id: string; can_grab: boolean }[];
   const booth = (photos ?? []) as { id: string; user_id: string; url: string }[];
   const { names, handles, profiles } = await people([e.created_by, ...goers.map((g) => g.user_id), ...booth.map((b) => b.user_id)]);
@@ -69,10 +75,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
       <div className="show-head">
         <DateStub date={e.starts_on} end={e.ends_on} />
         <div style={{ minWidth: 0, display: 'grid', gap: 10 }}>
-          <div className="row" style={{ gap: 6 }}><span className={`st k-${e.kind}`}>{KINDS[e.kind] ?? 'Other'}</span>{e.status === 'cancelled' && <span className="st cancelled">Cancelled</span>}{past && <span className="st closed">Past</span>}</div>
+          <div className="row" style={{ gap: 6 }}><span className={`st k-${e.kind}`}>{KINDS[e.kind] ?? 'Other'}</span>{e.status === 'cancelled' && <span className="st cancelled">Cancelled</span>}{e.status_note && e.status !== 'cancelled' && <span className="st claimed">{e.status_note}</span>}{past && <span className="st closed">Past</span>}</div>
           <h1 style={{ fontSize: 'clamp(40px,7vw,84px)', overflowWrap: 'anywhere' }}>{e.name}</h1>
-          <div className="dim">{dateRange(e)}{e.doors ? ` · doors ${doorsLabel(e.doors)}` : ''} · {e.venue}, {e.city}</div>
-          {!!artists.length && <div className="row" style={{ gap: 6 }} aria-label="Lineup">{artists.map((a) => <FollowButton key={a} artist={a} compact following={followed.has(a.toLowerCase())} returnTo={path} signedIn={!!user} />)}</div>}
+          <div className="dim">{dateRange(e)}{e.doors ? ` · ${timeLabel(e)}` : ''} · {e.venue}, {e.city}</div>
+          {!!artists.length && <div className="lineup" aria-label="Lineup">{artists.map((a, i) => <Link key={a} href={bandHref(a)} className={i === 0 ? 'head' : ''}>{a}</Link>)}</div>}
+          {!!artists.length && <div className="row" style={{ gap: 6 }}>{artists.slice(0, 4).map((a) => <FollowButton key={a} artist={a} compact following={followed.has(a.toLowerCase())} returnTo={path} signedIn={!!user} />)}</div>}
           <div className="row">
             {user && live && (mine
               ? <>
@@ -84,6 +91,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   <form action={setGoing.bind(null, id, 'grab', path)}><SubmitButton className="btn ghost sm" pendingText="…">Going, and I can grab merch</SubmitButton></form>
                 </>)}
             {!user && live && <Link className="going big" href={`/login?next=${enc(path)}`}>I’m going</Link>}
+            {e.ticket_url && <a className="btn sm" href={e.ticket_url} target="_blank" rel="noopener noreferrer">Tickets ›</a>}
             <a className="btn ghost sm" href={`${path}/calendar`}>Add to calendar</a>
             <ShareButton url={`${env.siteUrl}${path}`} title={`${e.name} · ${dateRange(e)}`} />
           </div>
@@ -122,8 +130,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
       </section>
 
       <section style={{ display: 'grid', gap: 12 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Wants for this show · {wants?.length ?? 0}</h2>{live && <Link className="btn sm" href={`/wants/new?${prefill}`}>Post a want for this show</Link>}</div>
-        {wants?.length ? <div className="grid">{wants.map((w: any) => <WantCard key={w.id} w={w} />)}</div> : <p className="faint" style={{ margin: 0 }}>No wants tied to this show yet.</p>}
+        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Wants for this show · {allWants.length}</h2>{live && <Link className="btn sm" href={`/wants/new?${prefill}`}>Post a want for this show</Link>}</div>
+        {allWants.length ? <div className="grid">{allWants.map((w: any) => <WantCard key={w.id} w={w} />)}</div> : <p className="faint" style={{ margin: 0 }}>No wants tied to this show yet.</p>}
       </section>
 
       <section style={{ display: 'grid', gap: 12 }}>
@@ -132,7 +140,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
       </section>
 
       <div className="panel">
-        <p className="dim" style={{ margin: 0 }}>Listed by <Who id={e.created_by} p={{ names, handles }} /> · {ago(e.created_at)}</p>
+        <p className="dim" style={{ margin: 0 }}>{e.created_by ? <>Listed by <Who id={e.created_by} p={{ names, handles }} /> · {ago(e.created_at)}</> : <>Added automatically from Ticketmaster · {ago(e.created_at)}</>}{e.created_by && e.ticket_url ? ' · ticket link from Ticketmaster' : ''}</p>
         <div className="row">
           {owner && e.status !== 'removed' && <Link className="btn ghost sm" href={`${path}/edit`}>Edit show</Link>}
           {owner && e.status === 'listed' && <form action={setShowCancelled.bind(null, id, true)}><SubmitButton className="btn danger sm" pendingText="…">Mark cancelled</SubmitButton></form>}

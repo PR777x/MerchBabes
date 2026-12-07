@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { bandHref } from '@/lib/slug';
 import { CITIES } from '@/lib/cities';
 import { ACCENTS, BANNERS, accentColor, type FullProfile } from '@/lib/profile';
 import { Avatar } from '@/components/ui';
@@ -39,5 +40,5 @@ export function Swatches({ name, value, kind }: { name: string; value: string; k
 }
 
 export function ArtistChip({ artist }: { artist: string }) {
-  return <Link className="chip-link" href={`/shop/${encodeURIComponent(artist.toLowerCase().replace(/\s+/g, '-'))}`}>{artist}</Link>;
+  return <Link className="chip-link" href={bandHref(artist)}>{artist}</Link>;
 }

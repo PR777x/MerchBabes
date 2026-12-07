@@ -1,6 +1,8 @@
 import Link from 'next/link';
-import { db } from '@/lib/supabase/server';
-import { cleanSearch, liveDateFilter, searchFilter } from '@/lib/board';
+import { currentUser, db } from '@/lib/supabase/server';
+import { CITIES, geo, miles } from '@/lib/cities';
+import { bandHref } from '@/lib/slug';
+import { allOf, cleanSearch, liveDateFilter, searchFilter } from '@/lib/board';
 import { Banner, SIZES } from '@/components/ui';
 import { WantCard, DropCard } from '@/components/ListingCards';
 import { DateStub } from '@/components/DateStub';
@@ -20,16 +22,21 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
   const city = cleanSearch(str(sp.city));
   const sort = ['new', 'show', 'price_low', 'price_high'].includes(str(sp.sort)) ? str(sp.sort) : 'new';
   const n = Math.min(MAX, Math.max(PAGE, parseInt(str(sp.n), 10) || PAGE));
-  const filtersOn = !!(size || maxDollars || avail || city || sort !== 'new');
+  const near = ['25', '50', '100', '250'].includes(str(sp.near)) ? str(sp.near) : '';
+  const filtersOn = !!(size || maxDollars || avail || city || near || sort !== 'new');
 
-  const s = await db();
+  const [s, user] = await Promise.all([db(), currentUser()]);
+  const { data: me } = user ? await s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle() : { data: null };
+  const home = geo((me as { home_metro?: string } | null)?.home_metro);
+  // Distance filter: every known city within range, matched on its name ("Camden" matches "Camden, NJ").
+  const nearOr = near && home ? CITIES.filter((c) => miles(home, c) <= +near).map((c) => `city.ilike.${c.n.split(',')[0].replace(/[*%_]/g, '')}*`).join(',') : '';
   const search = searchFilter(q);
   const priceCol = tab === 'wants' ? 'max_cents' : 'price_cents';
 
   let list: any[] = [];
   if (tab === 'wants') {
     let qb = s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at')
-      .eq('status', 'open').or(liveDateFilter(search));
+      .eq('status', 'open').or(liveDateFilter(search, nearOr));
     if (size) qb = qb.eq('size', size);
     if (maxDollars) qb = qb.lte('max_cents', maxDollars * 100);
     if (city) qb = qb.ilike('city', `%${city}%`);
@@ -37,7 +44,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
   } else {
     let qb = s.from('drops').select('id,artist,item,price_cents,qty,availability,sizes,show_name,city,show_date,photo_urls,status,created_at')
       .eq('status', 'available');
-    if (search) qb = qb.or(search);
+    if (search || nearOr) qb = qb.or(allOf(search, nearOr));
     if (size) qb = qb.contains('sizes', [size]);
     if (avail) qb = qb.eq('availability', avail);
     if (maxDollars) qb = qb.lte('price_cents', maxDollars * 100);
@@ -46,6 +53,12 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
   }
 
   const t = todayISO();
+  // A search also finds bands and shows, so "Ghost" leads to the band page and its tour dates.
+  const [{ data: bandHits }, { data: showHits }] = q ? await Promise.all([
+    s.from('artists').select('name,upcoming_count,image_url').ilike('name', `%${q}%`).order('upcoming_count', { ascending: false }).limit(6),
+    s.from('shows').select('id,name,starts_on,ends_on,city,venue').eq('status', 'listed')
+      .or(allOf(`starts_on.gte.${t},ends_on.gte.${t}`, `name.ilike.*${q}*,lineup_key.like.*${q.toLowerCase()}*,venue.ilike.*${q}*`)).order('starts_on').limit(4),
+  ]) : [{ data: null }, { data: null }];
   const [{ count: wantCount }, { count: dropCount }, { data: fulfilled }, { data: upcoming }] = await Promise.all([
     s.from('wants').select('id', { count: 'exact', head: true }).eq('status', 'open').or(liveDateFilter(null)),
     s.from('drops').select('id', { count: 'exact', head: true }).eq('status', 'available'),
@@ -55,7 +68,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
 
   const href = (over: Record<string, string | number | null>) => {
     const p = new URLSearchParams();
-    const base: Record<string, string | number | null> = { tab, q, size, max: maxDollars, avail, city, sort: sort === 'new' ? null : sort, ...over };
+    const base: Record<string, string | number | null> = { tab, q, size, max: maxDollars, avail, city, near: near || null, sort: sort === 'new' ? null : sort, ...over };
     for (const [k, v] of Object.entries(base)) if (v !== null && v !== '' && v !== undefined) p.set(k, String(v));
     const qs = p.toString();
     return qs ? `/?${qs}` : '/';
@@ -87,6 +100,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
           {maxDollars && <input type="hidden" name="max" value={maxDollars} />}
           {avail && <input type="hidden" name="avail" value={avail} />}
           {city && <input type="hidden" name="city" value={city} />}
+          {near && <input type="hidden" name="near" value={near} />}
           {sort !== 'new' && <input type="hidden" name="sort" value={sort} />}
           <label className="sr-only" htmlFor="q">Search artist, item, show or city</label>
           <input className="inp" id="q" name="q" type="search" defaultValue={q} placeholder="Search artist, item, show, city" />
@@ -102,10 +116,16 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
             <label className="f"><span>{tab === 'wants' ? 'Max bounty up to $' : 'Price up to $'}</span><input className="inp" id="f-max" name="max" inputMode="numeric" pattern="\d*" defaultValue={maxDollars ?? ''} placeholder="Any" /></label>
             {tab === 'drops' && <label className="f"><span>Availability</span><select className="inp" id="f-avail" name="avail" defaultValue={avail}><option value="">Any</option><option value="in_hand">In hand now</option><option value="planned">Grabbing at a show</option></select></label>}
             <label className="f"><span>City</span><input className="inp" id="f-city" name="city" defaultValue={city} placeholder="Philadelphia" /></label>
+            {home && <label className="f"><span>Near {home.n}</span><select className="inp" id="f-near" name="near" defaultValue={near}><option value="">Anywhere</option>{['25', '50', '100', '250'].map((d) => <option key={d} value={d}>Within {d} mi</option>)}</select></label>}
             <label className="f"><span>Sort</span><select className="inp" id="f-sort" name="sort" defaultValue={sort}><option value="new">Newest</option><option value="show">Show date, soonest</option><option value="price_low">Price, low to high</option><option value="price_high">Price, high to low</option></select></label>
             <div className="row" style={{ alignSelf: 'end' }}><button className="btn sm" type="submit">Apply</button>{filtersOn && <Link className="btn ghost sm" href={`/?tab=${tab}${q ? `&q=${encodeURIComponent(q)}` : ''}`}>Clear</Link>}</div>
           </form>
         </details>
+
+        {!!(bandHits?.length || showHits?.length) && <div className="hits">
+          {!!bandHits?.length && <div className="row" style={{ gap: 6 }}><span className="mono faint" style={{ fontSize: 11 }}>Bands</span>{(bandHits as { name: string; upcoming_count: number }[]).map((b) => <Link key={b.name} className="chip" href={bandHref(b.name)}>{b.name}{b.upcoming_count ? <b>{b.upcoming_count} dates</b> : null}</Link>)}</div>}
+          {!!showHits?.length && <div className="row" style={{ gap: 6 }}><span className="mono faint" style={{ fontSize: 11 }}>Shows</span>{(showHits as Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'city'>[]).map((e) => <Link key={e.id} className="chip" href={`/shows/${e.id}`}>{e.name}<b>{e.city} · {dateRange(e)}</b></Link>)}</div>}
+        </div>}
 
         {list.length ? <div className="grid">{list.map((x) => tab === 'wants' ? <WantCard key={x.id} w={x} /> : <DropCard key={x.id} d={x} />)}</div>
         : <div className="empty">

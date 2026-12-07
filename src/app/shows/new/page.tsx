@@ -18,7 +18,7 @@ export default async function NewShow({ searchParams }: { searchParams: Promise<
       <form action={postShow} style={{ display: 'grid', gap: 18 }}>
         <ShowFields d={{ lineup: artist ? [artist] : [], city: pick(sp.city, 60), venue: pick(sp.venue, 100) }} />
         <label className="row" style={{ gap: 8 }}><input type="checkbox" name="can_grab" /> I’m going and can grab merch for fans who can’t make it</label>
-        <div className="notice">Already listed? We check for the same date and city and send you to the existing show instead of making a duplicate.</div>
+        <div className="notice">Most concerts, festivals and cons are added automatically every morning, so <a href="/shows" style={{ color: "var(--ember)" }}>search first</a>. If the same date and venue is already listed, you’ll be sent to it instead of making a duplicate.</div>
         <div><SubmitButton pendingText="Adding…">Add show</SubmitButton></div>
       </form>
     </div>

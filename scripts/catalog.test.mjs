@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseEvent, parseArtist, pickImage, isCon, norm, windows } from './catalog.mjs';
+
+const ev = (over = {}) => ({
+  id: 'G5v', name: 'Ghost: Skeletour', url: 'https://www.ticketmaster.com/event/1',
+  dates: { start: { localDate: '2031-05-01', localTime: '19:30:00' }, status: { code: 'onsale' } },
+  classifications: [{ segment: { name: 'Music' }, genre: { name: 'Rock' } }],
+  images: [{ ratio: '4_3', width: 305, url: 'https://s1.ticketm.net/small.jpg' }, { ratio: '16_9', width: 1024, url: 'https://s1.ticketm.net/wide.jpg' }],
+  _embedded: { venues: [{ name: 'Wells Fargo Center', city: { name: 'Philadelphia' }, state: { stateCode: 'PA' }, address: { line1: '3601 S Broad St' } }],
+    attractions: [{ name: 'Ghost' }, { name: 'Spiritbox' }, { name: 'Ghost' }] },
+  ...over,
+});
+
+test('parses a normal concert', () => {
+  const r = parseEvent(ev());
+  assert.equal(r.kind, 'concert'); assert.equal(r.city, 'Philadelphia, PA'); assert.equal(r.time, '19:30');
+  assert.deepEqual(r.lineup, ['Ghost', 'Spiritbox']); assert.equal(r.image, 'https://s1.ticketm.net/wide.jpg');
+  assert.equal(r.cancelled, false); assert.equal(r.note, '');
+});
+test('skips parking, upgrades and TBA dates', () => {
+  assert.equal(parseEvent(ev({ name: 'Ghost - Parking Pass' })), null);
+  assert.equal(parseEvent(ev({ name: 'Ghost VIP Package Upgrade' })), null);
+  assert.equal(parseEvent(ev({ dates: { start: { localDate: '2031-05-01', dateTBA: true } } })), null);
+  assert.equal(parseEvent(ev({ _embedded: { attractions: [] } })), null);
+});
+test('flags festivals, cancellations and reschedules', () => {
+  assert.equal(parseEvent(ev({ name: 'Sick New World Festival' })).kind, 'festival');
+  assert.equal(parseEvent(ev({ dates: { start: { localDate: '2031-05-01' }, status: { code: 'cancelled' } } })).cancelled, true);
+  assert.equal(parseEvent(ev({ dates: { start: { localDate: '2031-05-01' }, status: { code: 'rescheduled' } } })).note, 'Rescheduled');
+});
+test('cons keep the con kind', () => {
+  assert.equal(parseEvent(ev({ name: 'Philly Comic Con', classifications: [{ segment: { name: 'Miscellaneous' } }] }), 'con').kind, 'con');
+  assert.equal(isCon('Anime NYC'), true); assert.equal(isCon('Metallica'), false);
+});
+test('drops non-https links and junk genres', () => {
+  const a = parseArtist({ id: 'K8', name: 'Ghost', classifications: [{ genre: { name: 'Undefined' } }],
+    externalLinks: { homepage: [{ url: 'https://ghost-official.com' }], instagram: [{ url: 'http://insecure' }] }, images: [] });
+  assert.deepEqual(a.links, { homepage: 'https://ghost-official.com' }); assert.equal(a.genre, ''); assert.equal(a.image, null);
+});
+test('helpers', () => {
+  assert.equal(norm("Guns N' Roses"), 'gunsnroses');
+  assert.equal(pickImage([{ url: 'http://x' }]), null);
+  const w = windows(new Date('2031-01-01T00:00:00Z'), new Date('2031-03-02T00:00:00Z'), 30);
+  assert.equal(w.length, 2);
+});

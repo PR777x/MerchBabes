@@ -4,6 +4,7 @@ import { saveWelcome } from '@/app/actions/listings';
 import { isDefaultHandle } from '@/lib/format';
 import { Banner } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
+import { CityList } from '@/components/ProfileBits';
 
 export const metadata = { title: 'Welcome · MerchBabes' };
 
@@ -23,9 +24,11 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
       <form action={saveWelcome.bind(null, next)} className="panel">
         <label className="f"><span>Handle · your profile link is merchbabes.com/u/handle</span><input className="inp" id="handle" name="handle" required pattern="[a-z0-9_]{3,24}" maxLength={24} defaultValue={suggested.length >= 3 ? suggested : ''} autoCapitalize="none" autoComplete="username" /></label>
         <label className="f"><span>Display name</span><input className="inp" id="display_name" name="display_name" required maxLength={60} defaultValue={p?.display_name ?? ''} autoComplete="name" /></label>
-        <label className="f"><span>Home metro · helps heroes near your shows find you</span><input className="inp" id="home_metro" name="home_metro" maxLength={60} placeholder="Philadelphia, PA" defaultValue={p?.home_metro ?? ''} /></label>
-        <label className="f"><span>Bio · optional</span><input className="inp" id="bio" name="bio" maxLength={200} placeholder="Metal and horror. Front row at the Fillmore." defaultValue={p?.bio ?? ''} /></label>
+        <label className="f"><span>Home metro · helps heroes near your shows find you</span><input className="inp" id="home_metro" name="home_metro" list="cities" maxLength={60} placeholder="Philadelphia, PA" defaultValue={p?.home_metro ?? ''} /></label>
+        <label className="f"><span>Bands you follow · comma-separated, optional. You’ll get alerts when they tour or have merch up.</span><input className="inp" id="bands" name="bands" maxLength={400} placeholder="Ghost, Spiritbox, Sleep Token" /></label>
+        <label className="f"><span>Tagline · optional</span><input className="inp" id="bio" name="bio" maxLength={200} placeholder="Metal and horror. Front row at the Fillmore." defaultValue={p?.bio ?? ''} /></label>
         <div><SubmitButton pendingText="Saving…">Save and continue</SubmitButton></div>
+        <CityList />
       </form>
     </div>
   );

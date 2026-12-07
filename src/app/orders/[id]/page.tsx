@@ -8,6 +8,7 @@ import { usd, fmtWhen } from '@/lib/format';
 import { AddressFields, Banner, Rep, Stamp } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { Thread } from '@/components/Thread';
+import { DealReviews, type Review } from '@/components/Reviews';
 import type { Order } from '@/lib/types';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -31,6 +32,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
     isSeller ? s.from('ship_from').select('*').eq('owner_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
     s.from('order_events').select('type,created_at').eq('order_id', id).order('created_at'),
   ]);
+  const { data: revs } = o.status === 'released' && (isBuyer || isSeller) ? await s.from('reviews').select('id,reviewer_id,subject_id,rating,body,created_at').eq('order_id', id) : { data: null };
   const cfg = Object.fromEntries(((settings ?? []) as { key: string; value: number }[]).map((r) => [r.key, r.value]));
   const direct = o.mode === 'direct';
   const step = direct ? -1 : stepOf[o.status] ?? -1;
@@ -165,6 +167,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
           {!direct && o.status === 'released' && <section className="panel"><h3>Complete</h3><p className="dim" style={{ margin: 0 }}>{isSeller ? `${usd(o.item_cents)} was sent to your Stripe account. Stripe pays it out on your normal schedule.` : 'Your hero has been paid. Enjoy the merch.'}</p></section>}
           {o.status === 'refunded' && <section className="panel"><h3>Refunded</h3><p className="dim" style={{ margin: 0 }}>{isBuyer ? `${usd(o.total_cents)} is on its way back to your card. Banks take 5–10 days.` : 'The fan was refunded and the listing is back on the board.'}</p></section>}
           {!direct && o.status === 'cancelled' && <section className="panel"><h3>Cancelled</h3><p className="dim" style={{ margin: 0 }}>No money changed hands. The listing is back on the board.</p></section>}
+
+          {o.status === 'released' && (isBuyer || isSeller) && revs && <DealReviews orderId={id} userId={user.id} otherName={isBuyer ? names[o.seller_id] : names[o.buyer_id]} reviews={revs as Review[]} />}
 
           {!!events?.length && <details><summary className="mono faint" style={{ cursor: 'pointer' }}>Order history</summary>
             <div className="list" style={{ marginTop: 10 }}>{(events as { type: string; created_at: string }[]).map((e, i) => <div key={i} className="li"><span>{e.type.replace(/_/g, ' ')}</span><span className="mono faint">{fmtWhen(e.created_at)}</span></div>)}</div></details>}

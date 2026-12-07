@@ -1,6 +1,7 @@
 import { publicDb } from '@/lib/supabase/public';
 import { cleanSearch, liveDateFilter } from '@/lib/board';
 import { env } from '@/lib/env';
+import { bandHref } from '@/lib/slug';
 
 export const dynamic = 'force-dynamic'; // reads ?name= on every request; the CDN caches via Cache-Control
 
@@ -17,5 +18,5 @@ export async function GET(req: Request) {
     s.from('wants').select('id', { count: 'exact', head: true }).eq('status', 'open').ilike('artist', `%${name}%`).or(liveDateFilter(null)),
     s.from('drops').select('id', { count: 'exact', head: true }).eq('status', 'available').ilike('artist', `%${name}%`),
   ]);
-  return Response.json({ artist: name, open_wants: wants ?? 0, available_drops: drops ?? 0, url: `${env.siteUrl}/shop/${encodeURIComponent(name.toLowerCase().replace(/\s+/g, '-'))}` }, { headers });
+  return Response.json({ artist: name, open_wants: wants ?? 0, available_drops: drops ?? 0, url: `${env.siteUrl}${bandHref(name)}` }, { headers });
 }
