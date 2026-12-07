@@ -37,6 +37,8 @@ env:
     secret: supabase-service-role-key
   - variable: RESEND_API_KEY
     secret: resend-api-key
+  - variable: PITLOG_SYNC_SECRET
+    secret: pitlog-sync-secret
 
   # Add these back when payments, shipping and email are set up (each needs its secret created first):
   # - variable: STRIPE_SECRET_KEY
