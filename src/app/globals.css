@@ -175,3 +175,23 @@ details.filters[open] summary::before { content: '▾ '; }
 .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: 1px; background: var(--line2); border: 1px solid var(--line2); overflow-x: auto; scroll-snap-type: x mandatory; }
 .strip-item { background: var(--card); padding: 12px; display: grid; gap: 4px; text-decoration: none; scroll-snap-align: start; min-width: 0; }
 .strip-item b { font-family: var(--font-display), sans-serif; font-weight: 400; font-size: 22px; }
+
+/* ---- batch 3: photos, gallery ---- */
+.picker { display: grid; gap: 10px; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
+.thumbs figure { margin: 0; position: relative; display: grid; gap: 6px; width: 120px; }
+.thumbs img { width: 120px; height: 120px; object-fit: cover; border: 1px solid var(--line); background: var(--muted); }
+.cover-tag { position: absolute; top: 6px; left: 6px; background: var(--ember); color: var(--ink); padding: 2px 6px; font-size: 10px; }
+.dropzone { position: relative; border: 1px dashed var(--faint); padding: 20px; display: grid; gap: 4px; justify-items: center; text-align: center; cursor: pointer; }
+.dropzone:hover, .dropzone:focus-within { border-color: var(--ember); }
+.dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.err-text { color: var(--rose); margin: 0; font-size: 14px; }
+.gallery { display: grid; grid-auto-flow: column; grid-auto-columns: 85%; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.gallery.one { grid-auto-columns: 100%; }
+.gal-item { padding: 0; border: 1px solid var(--line); background: var(--card); cursor: zoom-in; scroll-snap-align: start; }
+.gal-item img { display: block; width: 100%; height: 360px; object-fit: contain; }
+@media (max-width: 560px) { .gal-item img { height: 280px; } }
+dialog.lightbox { border: 0; padding: 0; background: rgba(0,0,0,.94); max-width: 100vw; max-height: 100vh; width: 100vw; height: 100vh; }
+dialog.lightbox::backdrop { background: rgba(0,0,0,.9); }
+dialog.lightbox img { width: 100%; height: calc(100vh - 80px); object-fit: contain; display: block; }
+.lb-bar { justify-content: center; padding: 14px; }

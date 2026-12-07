@@ -5,6 +5,7 @@ import { db, requireUser } from '@/lib/supabase/server';
 import { uploadPhoto } from '@/lib/photos';
 import { text, toCents } from '@/lib/format';
 import { back, friendly, overLimit } from './util';
+import { paymentsOn } from '@/lib/settings';
 import { notify } from '@/lib/notify';
 import { usd } from '@/lib/format';
 
@@ -12,28 +13,56 @@ const SIZES = ['None','XXS','XS','S','M','L','XL','2XL','3XL','4XL','One Size','
 const date = (v: FormDataEntryValue | null) => { const s = String(v ?? ''); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
 
 // ---------- wants ----------
-export async function postWant(form: FormData) {
-  const user = await requireUser('/wants/new');
+function readWant(form: FormData, path: string) {
   const artist = text(form.get('artist'), 80), item = text(form.get('item'), 120);
-  if (!artist || !item) back('/wants/new', 'Add the artist and the item.');
+  if (!artist || !item) back(path, 'Add the artist and the item.');
   const maxRaw = String(form.get('max') ?? '').trim();
   const max = maxRaw ? toCents(maxRaw) : null;
-  if (maxRaw && !max) back('/wants/new', 'Enter the bounty as a dollar amount, like 85.');
+  if (maxRaw && !max) back(path, 'Enter the bounty as a dollar amount, like 85.');
   const size = SIZES.includes(String(form.get('size'))) ? String(form.get('size')) : 'None';
+  return {
+    artist, item, size, max_cents: max, show_name: text(form.get('show'), 100), show_date: date(form.get('date')),
+    venue: text(form.get('venue'), 100), city: text(form.get('city'), 60), notes: text(form.get('notes'), 600),
+  };
+}
+
+/** Uploads new photos from the form (already resized in the browser), up to `room` of them. */
+async function newPhotos(s: Awaited<ReturnType<typeof db>>, userId: string, form: FormData, path: string, room: number) {
+  const urls: string[] = [];
+  try {
+    for (const f of form.getAll('photos')) { if (urls.length >= room) break; const u = await uploadPhoto(s, userId, f); if (u) urls.push(u); }
+  } catch (e) { back(path, (e as Error).message); }
+  return urls;
+}
+
+export async function postWant(form: FormData) {
+  const user = await requireUser('/wants/new');
+  const w = readWant(form, '/wants/new');
   const s = await db();
   if (await overLimit(s, 'wants', 'owner_id', user.id, 10)) back('/wants/new', 'You’ve posted a lot in the last hour. Try again later.');
-  const { data: dup } = await s.from('wants').select('id').eq('owner_id', user.id).eq('status', 'open').ilike('artist', artist).ilike('item', item).limit(1);
+  const { data: dup } = await s.from('wants').select('id').eq('owner_id', user.id).eq('status', 'open').ilike('artist', w.artist).ilike('item', w.item).limit(1);
   if (dup?.length) back(`/wants/${dup[0].id}`, 'You already have an open want for this item.');
-  let photo: string | null = null;
-  try { photo = await uploadPhoto(s, user.id, form.get('photo')); } catch (e) { back('/wants/new', (e as Error).message); }
-  const { data, error } = await s.from('wants').insert({
-    owner_id: user.id, artist, item, size, max_cents: max,
-    show_name: text(form.get('show'), 100), show_date: date(form.get('date')),
-    venue: text(form.get('venue'), 100), city: text(form.get('city'), 60), notes: text(form.get('notes'), 600), photo_url: photo,
-  }).select('id').single();
+  const [photo] = await newPhotos(s, user.id, form, '/wants/new', 1);
+  const { data, error } = await s.from('wants').insert({ owner_id: user.id, ...w, photo_url: photo ?? null }).select('id').single();
   if (error) back('/wants/new', friendly(error));
   revalidatePath('/');
   redirect(`/wants/${data.id}?m=${encodeURIComponent('Your want is on the board.')}`);
+}
+
+export async function updateWant(wantId: string, form: FormData) {
+  const path = `/wants/${wantId}/edit`;
+  const user = await requireUser(path);
+  const s = await db();
+  const { data: cur } = await s.from('wants').select('owner_id,status,photo_url').eq('id', wantId).maybeSingle();
+  if (!cur || cur.owner_id !== user.id) back(`/wants/${wantId}`, 'Only the fan who posted this can edit it.');
+  if (!['open', 'cancelled'].includes(cur.status)) back(`/wants/${wantId}`, 'A want can’t be edited once a hero is locked in.');
+  const w = readWant(form, path);
+  const keep = form.getAll('keep').map(String).filter((u) => u === cur.photo_url);
+  const [fresh] = await newPhotos(s, user.id, form, path, 1);
+  const { error } = await s.from('wants').update({ ...w, photo_url: fresh ?? keep[0] ?? null }).eq('id', wantId);
+  if (error) back(path, friendly(error));
+  revalidatePath('/');
+  back(`/wants/${wantId}`, 'Want updated.', 'm');
 }
 
 export async function setWantStatus(wantId: string, status: 'open' | 'cancelled') {
@@ -49,8 +78,10 @@ export async function makeOffer(wantId: string, form: FormData) {
   const price = toCents(form.get('price'));
   if (!price) back(`/wants/${wantId}`, 'Enter your price as a dollar amount.');
   const s = await db();
-  const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
-  if (!me?.payouts_ready) back(`/me`, 'Set up payouts before you offer to grab. That’s how you get paid.');
+  if (await paymentsOn()) {
+    const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
+    if (!me?.payouts_ready) back(`/me`, 'Set up payouts before you offer to grab. That’s how you get paid.');
+  }
   if (await overLimit(s, 'offers', 'hero_id', user.id, 30)) back(`/wants/${wantId}`, 'You’ve sent a lot of offers in the last hour. Try again later.');
   const { error } = await s.from('offers').insert({ want_id: wantId, hero_id: user.id, price_cents: price, note: text(form.get('note'), 200) });
   if (error) back(`/wants/${wantId}`, error.code === '23505' ? 'You already have an offer on this want.' : friendly(error));
@@ -78,31 +109,55 @@ export async function acceptOffer(wantId: string, offerId: string) {
 }
 
 // ---------- drops ----------
-export async function postDrop(form: FormData) {
-  const user = await requireUser('/drops/new');
+function readDrop(form: FormData, path: string) {
   const artist = text(form.get('artist'), 80), item = text(form.get('item'), 120);
   const price = toCents(form.get('price'));
   const qty = Math.min(50, Math.max(1, parseInt(String(form.get('qty') ?? '1'), 10) || 1));
-  if (!artist || !item) back('/drops/new', 'Add the artist and the item.');
-  if (!price) back('/drops/new', 'Set a price as a dollar amount.');
-  const s = await db();
-  const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
-  if (!me?.payouts_ready) back('/me', 'Set up payouts before you post a drop. That’s how you get paid.');
-  if (await overLimit(s, 'drops', 'hero_id', user.id, 10)) back('/drops/new', 'You’ve posted a lot in the last hour. Try again later.');
-  const photos: string[] = [];
-  try {
-    for (const f of form.getAll('photos').slice(0, 3)) { const url = await uploadPhoto(s, user.id, f); if (url) photos.push(url); }
-  } catch (e) { back('/drops/new', (e as Error).message); }
-  const sizes = form.getAll('sizes').map(String).filter((x) => SIZES.includes(x)).slice(0, 12);
-  const { data, error } = await s.from('drops').insert({
-    hero_id: user.id, availability: form.get('availability') === 'in_hand' ? 'in_hand' : 'planned',
-    artist, item, price_cents: price, qty, accept_offers: form.get('accept_offers') === 'on', sizes,
+  if (!artist || !item) back(path, 'Add the artist and the item.');
+  if (!price) back(path, 'Set a price as a dollar amount.');
+  return {
+    availability: form.get('availability') === 'in_hand' ? 'in_hand' : 'planned',
+    artist, item, price_cents: price, qty, accept_offers: form.get('accept_offers') === 'on',
+    sizes: form.getAll('sizes').map(String).filter((x) => SIZES.includes(x)).slice(0, 12),
     show_name: text(form.get('show'), 100), show_date: date(form.get('date')),
-    venue: text(form.get('venue'), 100), city: text(form.get('city'), 60), notes: text(form.get('notes'), 600), photo_urls: photos,
-  }).select('id').single();
+    venue: text(form.get('venue'), 100), city: text(form.get('city'), 60), notes: text(form.get('notes'), 600),
+  };
+}
+
+export async function postDrop(form: FormData) {
+  const user = await requireUser('/drops/new');
+  const dr = readDrop(form, '/drops/new');
+  const s = await db();
+  if (await paymentsOn()) {
+    const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
+    if (!me?.payouts_ready) back('/me', 'Set up payouts before you post a drop. That’s how you get paid.');
+  }
+  if (await overLimit(s, 'drops', 'hero_id', user.id, 10)) back('/drops/new', 'You’ve posted a lot in the last hour. Try again later.');
+  const photos = await newPhotos(s, user.id, form, '/drops/new', 3);
+  const { data, error } = await s.from('drops').insert({ hero_id: user.id, ...dr, photo_urls: photos }).select('id').single();
   if (error) back('/drops/new', friendly(error));
   revalidatePath('/');
   redirect(`/drops/${data.id}?m=${encodeURIComponent('Your drop is live.')}`);
+}
+
+export async function updateDrop(dropId: string, form: FormData) {
+  const path = `/drops/${dropId}/edit`;
+  const user = await requireUser(path);
+  const s = await db();
+  const { data: cur } = await s.from('drops').select('hero_id,status,qty,photo_urls').eq('id', dropId).maybeSingle();
+  if (!cur || cur.hero_id !== user.id) back(`/drops/${dropId}`, 'Only the hero who posted this can edit it.');
+  if (cur.status === 'removed') back(`/drops/${dropId}`, 'This drop was removed by the admin.');
+  const dr = readDrop(form, path);
+  const { data: left } = await s.rpc('drop_remaining', { p_drop: dropId });
+  const reserved = cur.qty - ((left as number | null) ?? cur.qty);
+  if (dr.qty < reserved) back(path, `${reserved} already reserved, so the quantity can’t go below ${reserved}.`);
+  const existing = (cur.photo_urls as string[]) ?? [];
+  const keep = form.getAll('keep').map(String).filter((u) => existing.includes(u));
+  const fresh = await newPhotos(s, user.id, form, path, 3 - keep.length);
+  const { error } = await s.from('drops').update({ ...dr, photo_urls: [...keep, ...fresh].slice(0, 3) }).eq('id', dropId);
+  if (error) back(path, friendly(error));
+  revalidatePath('/');
+  back(`/drops/${dropId}`, 'Drop updated.', 'm');
 }
 
 export async function setDropStatus(dropId: string, status: 'available' | 'closed') {

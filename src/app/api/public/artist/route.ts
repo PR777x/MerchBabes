@@ -2,7 +2,7 @@ import { publicDb } from '@/lib/supabase/public';
 import { cleanSearch, liveDateFilter } from '@/lib/board';
 import { env } from '@/lib/env';
 
-export const revalidate = 300; // cache for 5 minutes
+export const dynamic = 'force-dynamic'; // reads ?name= on every request; the CDN caches via Cache-Control
 
 /**
  * Public read-only feed for Pit Log and other sites:
