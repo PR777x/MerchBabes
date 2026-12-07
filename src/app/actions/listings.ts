@@ -78,8 +78,8 @@ export async function updateWant(wantId: string, form: FormData) {
   back(`/wants/${wantId}`, 'Want updated.', 'm');
 }
 
-export async function setWantStatus(wantId: string, status: 'open' | 'cancelled', returnTo?: string) {
-  const to = returnTo?.startsWith('/') ? returnTo : `/wants/${wantId}`;
+export async function setWantStatus(wantId: string, status: 'open' | 'cancelled', returnTo: string) {
+  const to = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : `/wants/${wantId}`;
   await requireUser(to);
   const s = await db();
   const { error } = await s.from('wants').update({ status }).eq('id', wantId);
@@ -179,8 +179,8 @@ export async function updateDrop(dropId: string, form: FormData) {
   back(`/drops/${dropId}`, 'Drop updated.', 'm');
 }
 
-export async function setDropStatus(dropId: string, status: 'available' | 'closed', returnTo?: string) {
-  const to = returnTo?.startsWith('/') ? returnTo : `/drops/${dropId}`;
+export async function setDropStatus(dropId: string, status: 'available' | 'closed', returnTo: string) {
+  const to = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : `/drops/${dropId}`;
   await requireUser(to);
   const s = await db();
   const { error } = await s.from('drops').update({ status }).eq('id', dropId);

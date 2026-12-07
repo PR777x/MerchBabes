@@ -84,7 +84,7 @@ export default async function DropPage({ params, searchParams }: Props) {
                 {!!orders.length && <><h3>Orders</h3><div className="list">{orders.map((o) => (
                   <Link key={o.id} className="li" href={`/orders/${o.id}`}><div><div style={{ fontWeight: 600 }}>{p.names[o.buyer_id]}</div><div className="s">{usd(o.item_cents)}{o.size ? ` · ${o.size}` : ''}</div></div><Stamp s={o.status} /></Link>))}</div></>}
                 {!pay && <BetaNote />}
-                <form action={setDropStatus.bind(null, id, d.status === 'closed' ? 'available' : 'closed')}>
+                <form action={setDropStatus.bind(null, id, d.status === 'closed' ? 'available' : 'closed', path)}>
                   <SubmitButton className={d.status === 'closed' ? 'btn ghost sm' : 'btn danger sm'}>{d.status === 'closed' ? 'Reopen drop' : 'Close drop'}</SubmitButton>
                 </form>
               </>

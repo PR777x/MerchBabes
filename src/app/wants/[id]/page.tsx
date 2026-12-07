@@ -81,9 +81,9 @@ export default async function WantPage({ params, searchParams }: Props) {
                     </div></div>))}</div>
                   : <p className="dim" style={{ margin: 0 }}>No offers yet. Share this want with friends heading to the show.</p>}
                 {!pay && <BetaNote />}
-                <form action={setWantStatus.bind(null, id, 'cancelled')}><SubmitButton className="btn danger sm" pendingText="…">Cancel want</SubmitButton></form>
+                <form action={setWantStatus.bind(null, id, 'cancelled', path)}><SubmitButton className="btn danger sm" pendingText="…">Cancel want</SubmitButton></form>
               </>
-              : w.status === 'cancelled' ? <form action={setWantStatus.bind(null, id, 'open')} className="row"><span className="dim">You cancelled this want.</span><SubmitButton className="btn ghost sm">Reopen</SubmitButton></form>
+              : w.status === 'cancelled' ? <form action={setWantStatus.bind(null, id, 'open', path)} className="row"><span className="dim">You cancelled this want.</span><SubmitButton className="btn ghost sm">Reopen</SubmitButton></form>
               : order ? <p style={{ margin: 0 }}>Hero locked in. <Link href={`/orders/${order.id}`} style={{ color: 'var(--ember)' }}>Open the order →</Link></p>
               : <p className="dim" style={{ margin: 0 }}>This want is {w.status}.</p>
             ) : myOffer ? (
