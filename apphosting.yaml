@@ -57,3 +57,5 @@ env:
   - variable: NEXT_PUBLIC_VAPID_PUBLIC_KEY
     value: BPCeC53O_irpcev-RBn3XpjnN5r3471GoibU0XPoZrmJQl4OPFbluGnesjqJlCbuMQudp0U1EEa6GBGj5FCGlNI
     availability: [BUILD, RUNTIME]
+  - variable: VAPID_PRIVATE_KEY
+    secret: vapid-private-key
