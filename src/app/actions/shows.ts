@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { db, requireUser } from '@/lib/supabase/server';
 import { uploadPhoto } from '@/lib/photos';
 import { alertFollowers } from '@/lib/alerts';
+import { pushGoingToPitlog, pushNotGoingToPitlog } from '@/lib/pitlog';
 import { text } from '@/lib/format';
 import { KINDS, parseLineup, dateRange, todayISO } from '@/lib/shows';
 import { back, friendly, overLimit } from './util';
@@ -47,6 +48,7 @@ export async function postShow(form: FormData) {
   const { data, error } = await s.from('shows').insert({ created_by: user.id, ...sh, poster_url: url ?? null }).select('id').single();
   if (error) back(path, friendly(error));
   await s.from('show_going').insert({ show_id: data.id, user_id: user.id, can_grab: form.get('can_grab') === 'on' });
+  await pushGoingToPitlog(user.id, data.id).catch(() => {});
   const artists = sh.lineup.length ? sh.lineup : [sh.name];
   await alertFollowers(artists, user.id, { title: `New show: ${sh.name}`, body: `${sh.venue}, ${sh.city} · ${dateRange(sh)}. See who’s going and what merch people want.`, link: `/shows/${data.id}` });
   revalidatePath('/shows');
@@ -82,6 +84,7 @@ export async function setGoing(showId: string, mode: 'going' | 'grab' | 'off', r
   const s = await db();
   if (mode === 'off') {
     await s.from('show_going').delete().eq('show_id', showId).eq('user_id', user.id);
+    await pushNotGoingToPitlog(user.id, showId).catch(() => {});
     back(returnTo, 'Removed from your shows.', 'm');
   }
   const can_grab = mode === 'grab';
@@ -90,6 +93,7 @@ export async function setGoing(showId: string, mode: 'going' | 'grab' | 'off', r
     ? await s.from('show_going').update({ can_grab }).eq('show_id', showId).eq('user_id', user.id)
     : await s.from('show_going').insert({ show_id: showId, user_id: user.id, can_grab });
   if (error) back(returnTo, friendly(error, 'That show isn’t open for RSVPs.'));
+  if (!cur) await pushGoingToPitlog(user.id, showId).catch(() => {});
   back(returnTo, can_grab ? 'You’re going and listed as a hero who can grab merch.' : 'You’re going. It’s on your profile and My Pass.', 'm');
 }
 

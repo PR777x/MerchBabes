@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -209,3 +209,10 @@ t "fan reviews the hero after a completed deal" '^1$' "$(as $A "with i as (inser
 t "one review per deal" 'duplicate key' "$(as $A "insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D5','$A','$X','down')")"
 t "hero reviews the fan" '^1$' "$(as $X "with i as (insert into reviews(order_id,reviewer_id,subject_id,rating) values ('$D5','$X','$A','up') returning 1) select count(*) from i")"
 t "reviews are public" '^2$' "$(anon "select count(*) from reviews where order_id='$D5'")"
+# ---- 0010: Pit Log link ----
+svc "insert into pitlog_links(user_id,pitlog_uid,pitlog_handle) values ('$A','pl-a','pat')" >/dev/null
+t "see your own Pit Log link" '^1$' "$(as $A "select count(*) from pitlog_links")"
+t "can't see others' links" '^0$' "$(as $H "select count(*) from pitlog_links")"
+t "can't link yourself from the browser" 'permission denied' "$(as $H "insert into pitlog_links(user_id,pitlog_uid) values ('$H','fake')")"
+t "show mappings are server-only" 'permission denied' "$(as $A "select count(*) from pitlog_shows")"
+t "signed-out can't see links" 'permission denied' "$(anon "select count(*) from pitlog_links")"
