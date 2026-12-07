@@ -17,6 +17,9 @@ env:
   - variable: NEXT_PUBLIC_GOVERNING_STATE
     value: Pennsylvania
     availability: [BUILD, RUNTIME]
+  - variable: NEXT_PUBLIC_HCAPTCHA_SITE_KEY   # public by design; the secret lives in Supabase → Attack Protection
+    value: ad62c2ea-a144-4260-88d0-62b8f7547c2c
+    availability: [BUILD, RUNTIME]
   - variable: EMAIL_FROM
     value: MerchBabes <notify@merchbabes.com>
     availability: [RUNTIME]
