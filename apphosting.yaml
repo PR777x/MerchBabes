@@ -53,4 +53,7 @@ env:
   #   secret: shippo-webhook-token
   # - variable: CRON_SECRET
   #   secret: cron-secret
-
+  # Phone alerts (web push). The public key is meant to be public; the private key lives in Secret Manager.
+  - variable: NEXT_PUBLIC_VAPID_PUBLIC_KEY
+    value: BPCeC53O_irpcev-RBn3XpjnN5r3471GoibU0XPoZrmJQl4OPFbluGnesjqJlCbuMQudp0U1EEa6GBGj5FCGlNI
+    availability: [BUILD, RUNTIME]

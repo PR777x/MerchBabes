@@ -9,6 +9,8 @@ import { paymentsOn } from '@/lib/settings';
 import { AddressFields, Banner } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { MeTabs } from '@/components/MeTabs';
+import { PushToggle } from '@/components/PushToggle';
+import { setDigest } from '@/app/actions/profile';
 import { connectPitlog, disconnectPitlog, resyncPitlog } from '@/app/actions/pitlog';
 import { pitlogReady } from '@/lib/pitlog';
 
@@ -27,6 +29,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     isAdmin(user.id),
     s.from('profiles').select('handle').eq('id', user.id).single(),
   ]);
+  const { data: dg } = await s.from('profiles').select('email_digest').eq('id', user.id).maybeSingle();
+  const digestOn = (dg as { email_digest?: boolean } | null)?.email_digest !== false;
   const { data: pl } = await s.from('pitlog_links').select('pitlog_handle,linked_at').eq('user_id', user.id).maybeSingle();
   return (
     <div className="wrap page" style={{ maxWidth: 900 }}>
@@ -47,6 +51,19 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <Link className="btn ghost sm" href="/rules">House rules</Link>
           <form action={signOut} style={{ marginLeft: 'auto' }}><button className="btn ghost sm" type="submit">Sign out</button></form>
         </div>
+      </section>
+
+      <section className="panel" id="alerts">
+        <h2>Phone alerts</h2>
+        <p className="dim" style={{ margin: 0 }}>Offers, messages, deal updates, asks, and wants at shows you’re going to, as alerts on this phone or computer. Set it up on each device you use.</p>
+        <PushToggle />
+      </section>
+
+      <section className="panel" id="email">
+        <h2>Email</h2>
+        <p className="dim" style={{ margin: 0 }}>Offers, messages and deal updates are emailed right away. Everything else in your bell (new tour dates and drops for bands you follow, matches, show reminders) comes as one morning email, only on days something happened.</p>
+        <div className="row"><span className={`st ${digestOn ? 'released' : 'cancelled'}`}>Morning email {digestOn ? 'on' : 'off'}</span>
+          <form action={setDigest.bind(null, !digestOn)}><SubmitButton className="btn ghost sm" pendingText="…">{digestOn ? 'Turn off' : 'Turn on'}</SubmitButton></form></div>
       </section>
 
       <section className="panel" id="pitlog">

@@ -9,21 +9,23 @@ import { cleanSearch } from '@/lib/board';
 import { Banner, Stamp } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import type { Order } from '@/lib/types';
+import { AdminTraffic } from './Traffic';
 
 export default async function Admin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser('/admin');
   if (!(await isAdmin(user.id))) notFound();
   const sp = await searchParams;
-  const tab = ['users', 'listings'].includes(String(sp.tab)) ? String(sp.tab) : 'queue';
+  const tab = ['users', 'listings', 'traffic'].includes(String(sp.tab)) ? String(sp.tab) : 'queue';
   const svc = admin();
   const tabs = (
     <nav className="tabs" aria-label="Admin">
-      {[['queue', 'Queue & stats'], ['users', 'Users'], ['listings', 'Listings']].map(([k, l]) => (
+      {[['queue', 'Queue & stats'], ['traffic', 'Traffic'], ['users', 'Users'], ['listings', 'Listings']].map(([k, l]) => (
         <Link key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} href={k === 'queue' ? '/admin' : `/admin?tab=${k}`}>{l}</Link>))}
     </nav>
   );
   if (tab === 'users') return <AdminUsers sp={sp} tabs={tabs} />;
   if (tab === 'listings') return <AdminListings sp={sp} tabs={tabs} />;
+  if (tab === 'traffic') return <AdminTraffic tabs={tabs} />;
   const count = async (q: any) => (await q).count ?? 0;
   const [nUsers, nSuspended, nWants, nDrops, nOrders, nDone] = await Promise.all([
     count(svc.from('profiles').select('id', { count: 'exact', head: true })),

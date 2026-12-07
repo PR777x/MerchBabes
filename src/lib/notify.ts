@@ -1,6 +1,7 @@
 import 'server-only';
 import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
+import { pushTo } from '@/lib/push';
 
 /*
  * Every notice lands in the in-app bell (the notifications table) and, when Resend is set up
@@ -27,16 +28,20 @@ async function send(to: string, n: Note) {
   if (!res.ok) console.error('email failed', res.status, (await res.text()).slice(0, 300));
 }
 
+const emailOn = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+
 async function inApp(userId: string, n: Note) {
-  const { error } = await admin().from('notifications').insert({
-    user_id: userId, title: oneLine(n.subject).slice(0, 160), body: n.body.slice(0, 400), link: n.path.startsWith('/') ? n.path : '/',
-  });
+  const row = { user_id: userId, title: oneLine(n.subject).slice(0, 160), body: n.body.slice(0, 400), link: n.path.startsWith('/') ? n.path : '/' };
+  // emailed = true: this notice goes out by email right now, so the daily digest skips it.
+  let { error } = await admin().from('notifications').insert({ ...row, emailed: emailOn() });
+  if (error && /emailed/.test(error.message)) ({ error } = await admin().from('notifications').insert(row));
   if (error && error.code !== '42P01' && !/notifications/.test(error.message)) console.error('in-app notify failed', error.message);
 }
 
 export async function notify(userId: string | null | undefined, n: Note) {
   if (!userId) return;
   try { await inApp(userId, n); } catch (e) { console.error('in-app notify failed', e); }
+  await pushTo([userId], { title: oneLine(n.subject), body: n.body, link: n.path });
   try {
     const { data } = await admin().auth.admin.getUserById(userId);
     if (data?.user?.email) await send(data.user.email, n);

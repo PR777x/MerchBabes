@@ -19,6 +19,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#0c0c0c' };
 
+import { Beacon } from '@/components/Beacon';
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [user, pay] = await Promise.all([currentUser(), paymentsOn()]);
   const s = user ? await db() : null;
@@ -48,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </div></header>
         {me && isDefaultHandle(me.handle) && <div className="nudge"><div className="wrap row" style={{ justifyContent: 'space-between' }}><span>Pick a handle and name so people know who they’re trading with.</span><Link className="btn sm" href="/welcome">Finish your profile</Link></div></div>}
         <main id="main">{children}</main>
+        <Beacon />
         <footer className="foot"><div className="wrap row" style={{ justifyContent: 'space-between' }}>
           <span>MerchBabes · fans grab merch for fans.{pay ? ' Payment is held until the fan confirms it arrived.' : ' Beta: deals are arranged directly between fans.'}</span>
           <nav className="row" aria-label="Legal"><Link href="/rules">House rules</Link><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link></nav>

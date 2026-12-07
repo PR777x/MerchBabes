@@ -1,5 +1,6 @@
 import { admin } from '@/lib/supabase/admin';
 import { importToken, json } from '@/lib/importAuth';
+import { runDigest } from '@/lib/digest';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,5 +10,6 @@ export async function POST(req: Request) {
   if (!token) return json({ error: 'Missing import code' }, 401);
   const { data, error } = await admin().rpc('daily_jobs', { p_token: token });
   if (error) return json({ error: error.message }, error.code === '42501' ? 403 : 500);
-  return json(data);
+  const digest = await runDigest().catch((e) => ({ sent: 0, skipped: String(e) }));
+  return json({ ...(data as object), digest });
 }

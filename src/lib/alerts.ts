@@ -1,5 +1,6 @@
 import 'server-only';
 import { admin } from '@/lib/supabase/admin';
+import { pushTo } from '@/lib/push';
 
 type Note = { title: string; body: string; link: string };
 const likeExact = (s: string) => s.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -10,6 +11,10 @@ async function send(to: Map<string, Note>, actorId: string) {
   const rows = Array.from(to.entries()).slice(0, 2000).map(([user_id, n]) => ({ user_id, title: n.title.slice(0, 160), body: n.body.slice(0, 400), link: n.link }));
   const svc = admin();
   for (let i = 0; i < rows.length; i += 500) await svc.from('notifications').insert(rows.slice(i, i + 500));
+  // Phone alerts: one per person, grouped by message so each send carries the right text.
+  const byText = new Map<string, { n: Note; ids: string[] }>();
+  for (const [id, n] of to) { const k = n.title + n.link; byText.set(k, { n, ids: [...(byText.get(k)?.ids ?? []), id] }); }
+  for (const { n, ids } of byText.values()) await pushTo(ids, { title: n.title, body: n.body, link: n.link });
 }
 
 async function followersOf(artists: string[]) {

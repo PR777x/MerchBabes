@@ -48,3 +48,9 @@ export async function saveLook(form: FormData) {
   if (error) back('/me/edit#look', friendly(error));
   back('/me/edit#look', 'Saved. Tap Profile to see how it looks.', 'm');
 }
+
+export async function setDigest(on: boolean) {
+  const user = await requireUser('/me/settings');
+  const { error } = await (await db()).from('profiles').update({ email_digest: on }).eq('id', user.id);
+  back('/me/settings#email', error ? 'That didn’t save. Try again.' : on ? 'Morning email is on.' : 'Morning email is off.', error ? 'e' : 'm');
+}

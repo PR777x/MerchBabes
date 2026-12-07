@@ -344,3 +344,16 @@ details.past > summary::before { content: '▸'; color: var(--faint); } details.
 .price-form { display: flex; flex-wrap: wrap; gap: 8px; } .price-form .inp { flex: 1 1 140px; }
 .tonight-cta { display: grid; gap: 4px; padding: 16px; border: 2px solid var(--ember); background: var(--glow); text-decoration: none; }
 .tonight-cta .mono { color: var(--ember); font-size: 11px; } .tonight-cta b { font-family: var(--font-display), sans-serif; font-size: 30px; font-weight: 400; line-height: 1; }
+
+/* Signed-out pitch on the board */
+.pitch { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.pitch > div { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); background: var(--card); }
+.pitch > div b { font-size: 15px; }
+.pitch > div span { font-size: 14px; color: var(--dim); line-height: 1.45; }
+.pitch > p { grid-column: 1 / -1; }
+
+/* Admin traffic bars */
+.bars { display: grid; gap: 4px; }
+.bars .b { display: grid; grid-template-columns: 74px 1fr 64px; gap: 8px; align-items: center; font-size: 13px; }
+.bars .b i { display: block; height: 10px; background: var(--ember); min-width: 2px; }
+.bars .b span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
