@@ -43,3 +43,36 @@ export async function resolveReport(reportId: string, action: 'remove' | 'ban' |
     .eq('target_kind', r.target_kind).eq('target_id', r.target_id).eq('status', 'open');
   back('/admin', action === 'ban' ? 'Account suspended and its live listings taken down. Check its open orders below.' : action === 'remove' ? 'Listing removed.' : 'Report dismissed.', 'm');
 }
+
+async function requireAdmin() {
+  const user = await requireUser('/admin');
+  if (!(await isAdmin(user.id))) back('/', 'Admins only.');
+  return user;
+}
+
+/** Admin: suspend or unsuspend an account. Suspending also takes its live listings down. */
+export async function setSuspended(userId: string, suspend: boolean, returnTo: string) {
+  const me = await requireAdmin();
+  if (userId === me.id) back(returnTo, 'You can’t suspend your own account.');
+  const svc = admin();
+  const { data: target } = await svc.from('profiles').select('is_admin').eq('id', userId).maybeSingle();
+  if (!target) back(returnTo, 'User not found.');
+  if (target.is_admin) back(returnTo, 'Admins can’t be suspended here.');
+  const { error } = suspend ? await svc.rpc('ban_user', { p_user: userId }) : await svc.from('profiles').update({ banned: false }).eq('id', userId);
+  if (error) back(returnTo, 'That didn’t save. Try again.');
+  back(returnTo, suspend ? 'Suspended. Their live listings were taken down.' : 'Unsuspended. Their old listings stay down; they can post new ones.', 'm');
+}
+
+/** Admin: take a listing down or put it back. */
+export async function setListingRemoved(kind: 'want' | 'drop', id: string, remove: boolean, returnTo: string) {
+  await requireAdmin();
+  const svc = admin();
+  const table = kind === 'want' ? 'wants' : 'drops';
+  const { data: cur } = await svc.from(table).select('status').eq('id', id).maybeSingle();
+  if (!cur) back(returnTo, 'Listing not found.');
+  if (!remove && cur.status !== 'removed') back(returnTo, 'That listing isn’t removed.');
+  const status = remove ? 'removed' : kind === 'want' ? 'open' : 'available';
+  const { error } = await svc.from(table).update({ status }).eq('id', id);
+  if (error) back(returnTo, 'That didn’t save. Try again.');
+  back(returnTo, remove ? 'Listing removed.' : 'Listing restored.', 'm');
+}
