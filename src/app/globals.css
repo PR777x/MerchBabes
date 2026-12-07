@@ -161,8 +161,8 @@ footer.foot nav { gap: 14px; }
 
 /* ---- batch 2: board ---- */
 .how { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line2); border: 1px solid var(--line2); counter-reset: how; }
-.how li { background: var(--ink); padding: 10px 12px; font-size: 14px; color: var(--dim); counter-increment: how; display: flex; gap: 8px; }
-.how li::before { content: counter(how); font-family: var(--font-display), sans-serif; color: var(--ember); font-size: 22px; line-height: 1; }
+.how li { background: var(--ink); padding: 10px 12px; font-size: 14px; color: var(--dim); counter-increment: how; display: block; line-height: 1.45; }
+.how li::before { content: counter(how); float: left; margin-right: 8px; font-family: var(--font-display), sans-serif; color: var(--ember); font-size: 22px; line-height: 1; }
 .how b { color: var(--fg); font-weight: 600; }
 @media (max-width: 640px) { .how { grid-template-columns: 1fr; } .how li { padding: 8px 12px; } }
 .searchbar { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -307,7 +307,7 @@ nav.links a.me-chip:hover .avatar, nav.links a.me-chip:focus-visible .avatar { b
 
 /* ===== bands ===== */
 .band-head { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px; align-items: end; }
-@media (max-width: 640px) { .band-head { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .band-head { grid-template-columns: 1fr; gap: 14px; } .band-img { aspect-ratio: 16 / 9; } .band-img img { object-position: center 25%; } }
 .band-img { aspect-ratio: 1; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; overflow: hidden; }
 .band-img img { width: 100%; height: 100%; object-fit: cover; }
 .band-img span { font-family: var(--font-display), sans-serif; font-size: 96px; color: rgba(242,242,240,.12); }
@@ -350,7 +350,12 @@ details.past > summary::before { content: '▸'; color: var(--faint); } details.
 .pitch > div { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); background: var(--card); }
 .pitch > div b { font-size: 15px; }
 .pitch > div span { font-size: 14px; color: var(--dim); line-height: 1.45; }
-.pitch > p { grid-column: 1 / -1; }
+/* Phones: the four cards swipe sideways so the board stays near the top */
+@media (max-width: 640px) {
+  .pitch { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; overflow-x: auto; max-width: 100%; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+  .pitch > div { scroll-snap-align: start; padding: 10px 12px; }
+  .pitch > div span { font-size: 13px; }
+}
 
 /* Admin traffic bars */
 .bars { display: grid; gap: 4px; }

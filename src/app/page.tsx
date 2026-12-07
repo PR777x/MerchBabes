@@ -90,8 +90,8 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
           <div><b>Going anyway? Be a hero.</b><span>Say you’re going and that you can grab. Fans ask you directly, you agree a price, and you both earn reputation.</span></div>
           <div><b>Show night mode</b><span>On show day: what fans want, who you’re handing off to, and a live price board for the merch table.</span></div>
           <div><b>Logs with Pit Log</b><span>Track shows on thepitlog.com? Link it and your shows show up here too.</span></div>
-          <p className="faint" style={{ margin: 0, fontSize: 13 }}>Free during beta. Deals are arranged directly between fans; meet at the show or ship with tracking. <Link href="/rules" style={{ color: 'var(--ember)' }}>House rules</Link></p>
         </div>}
+        {!user && <p className="faint" style={{ margin: 0, fontSize: 13 }}>Free during beta. Deals are arranged directly between fans; meet at the show or ship with tracking. <Link href="/rules" style={{ color: 'var(--ember)' }}>House rules</Link></p>}
         <Banner sp={sp} />
       </div></section>
 
