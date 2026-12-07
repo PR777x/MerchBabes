@@ -57,9 +57,25 @@ async function placeShow(userId: string, l: Listing) {
   return (made?.id as string) ?? null;
 }
 
-/** A Pit Log show was added or changed: make sure this person is marked going to it here. */
+/** A past show from Pit Log: kept as history on the profile, never as a listing on the Shows page. */
+async function savePast(userId: string, pitlogShowId: string, l: Listing) {
+  const date = clip(l.date, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const svc = admin();
+  const { error } = await svc.from('attended').upsert({
+    user_id: userId, pitlog_show_id: pitlogShowId, date, end_date: l.endDate && /^\d{4}-\d{2}-\d{2}$/.test(l.endDate) && l.endDate > date ? l.endDate : null,
+    lineup: (l.lineup ?? []).map((x) => clip(x, 60)).filter(Boolean).slice(0, 12), venue: clip(l.venue, 100), city: clip(l.city, 60), tour: clip(l.tour, 100),
+  });
+  return !error;
+}
+
+/** A Pit Log show was added or changed: past ones go to the history, upcoming ones mark this person going. */
 export async function applyPitlogUpsert(userId: string, pitlogShowId: string, l: Listing) {
-  if ((l.endDate || l.date) < todayISO()) return null;
+  if ((l.endDate || l.date) < todayISO()) {
+    await savePast(userId, pitlogShowId, l);
+    return null;
+  }
+  await admin().from('attended').delete().eq('user_id', userId).eq('pitlog_show_id', pitlogShowId); // date moved into the future
   const svc = admin();
   const showId = await placeShow(userId, l);
   if (!showId) return null;
@@ -73,6 +89,7 @@ export async function applyPitlogUpsert(userId: string, pitlogShowId: string, l:
 /** A Pit Log show was deleted (or became a "maybe"): drop the "going" it created here. */
 export async function applyPitlogRemove(userId: string, pitlogShowId: string) {
   const svc = admin();
+  await svc.from('attended').delete().eq('user_id', userId).eq('pitlog_show_id', pitlogShowId);
   const { data: m } = await svc.from('pitlog_shows').select('show_id').eq('user_id', userId).eq('pitlog_show_id', pitlogShowId).maybeSingle();
   if (!m) return;
   await svc.from('show_going').delete().eq('user_id', userId).eq('show_id', m.show_id);
@@ -106,12 +123,14 @@ export async function pushNotGoingToPitlog(userId: string, showId: string) {
 
 /** After linking: bring Pit Log's upcoming shows here, and send upcoming "going" shows from here to Pit Log. */
 export async function backfill(userId: string, pitlogUid: string) {
-  let pulled = 0, pushed = 0;
+  let pulled = 0, pushed = 0, past = 0;
   const list = await callPitlog<{ shows?: (Listing & { id: string })[] }>({ op: 'list', pitlog_uid: pitlogUid });
-  for (const s of (list?.shows ?? []).slice(0, 200)) if (await applyPitlogUpsert(userId, s.id, s)) pulled++;
+  const t = todayISO(), all = list?.shows ?? [];
+  for (const s of all.filter((x) => (x.endDate || x.date) >= t).slice(0, 200)) if (await applyPitlogUpsert(userId, s.id, s)) pulled++;
+  for (const s of all.filter((x) => (x.endDate || x.date) < t).slice(0, 1500)) if (await savePast(userId, s.id, s)) past++;
   const { data: mine } = await admin().from('show_going').select('show_id').eq('user_id', userId);
   const { data: mapped } = await admin().from('pitlog_shows').select('show_id').eq('user_id', userId);
   const done = new Set((mapped ?? []).map((m: any) => m.show_id));
   for (const g of (mine ?? []).filter((g: any) => !done.has(g.show_id)).slice(0, 200)) { await pushGoingToPitlog(userId, g.show_id); pushed++; }
-  return { pulled, pushed };
+  return { pulled, pushed, past };
 }

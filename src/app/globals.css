@@ -333,3 +333,8 @@ nav.links a.me-chip:hover .avatar, nav.links a.me-chip:focus-visible .avatar { b
 .rate:has(input:checked) { border-color: var(--ember); background: var(--glow); }
 .hits { display: grid; gap: 8px; padding: 12px; border: 1px dashed var(--line); }
 .soon { display: inline-block; margin-right: 6px; padding: 1px 6px; background: var(--ember); color: var(--ink); font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+.runs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; }
+.run { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--ember); background: var(--glow); }
+details.past > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; }
+details.past > summary::-webkit-details-marker { display: none; }
+details.past > summary::before { content: '▸'; color: var(--faint); } details.past[open] > summary::before { content: '▾'; }

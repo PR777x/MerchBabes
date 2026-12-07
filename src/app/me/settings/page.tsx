@@ -9,7 +9,7 @@ import { paymentsOn } from '@/lib/settings';
 import { AddressFields, Banner } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { MeTabs } from '@/components/MeTabs';
-import { connectPitlog, disconnectPitlog } from '@/app/actions/pitlog';
+import { connectPitlog, disconnectPitlog, resyncPitlog } from '@/app/actions/pitlog';
 import { pitlogReady } from '@/lib/pitlog';
 
 export const metadata = { title: 'Settings · MerchBabes' };
@@ -52,9 +52,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       <section className="panel" id="pitlog">
         <h2>Pit Log</h2>
         {pl ? <>
-          <p style={{ margin: 0 }}><b style={{ color: 'var(--emerald)' }}>Linked</b>{pl.pitlog_handle ? <> to <span className="mono">@{pl.pitlog_handle}</span></> : null}. Upcoming shows you log in Pit Log mark you going here, and shows you’re going to here land in your Pit Log.</p>
+          <p style={{ margin: 0 }}><b style={{ color: 'var(--emerald)' }}>Linked</b>{pl.pitlog_handle ? <> to <span className="mono">@{pl.pitlog_handle}</span></> : null}. Upcoming shows you log in Pit Log mark you going here, shows you’re going to here land in your Pit Log, and your past shows appear (folded away) on your profile.</p>
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>Only the show listing crosses over: date, bands, venue and city. Your crew, notes, photos and “maybe” shows stay in Pit Log.</p>
-          <form action={disconnectPitlog}><SubmitButton className="btn ghost sm" pendingText="…">Unlink Pit Log</SubmitButton></form>
+          <div className="row">
+            <form action={resyncPitlog}><SubmitButton className="btn ghost sm" pendingText="Syncing…">Sync everything again</SubmitButton></form>
+            <form action={disconnectPitlog}><SubmitButton className="btn ghost sm" pendingText="…">Unlink Pit Log</SubmitButton></form>
+          </div>
         </> : <>
           <p className="dim" style={{ margin: 0 }}>Use thepitlog.com to track your concerts? Link it and your upcoming shows sync both ways, so heroes and fans heading to the same shows can find you here.</p>
           <p className="faint" style={{ margin: 0, fontSize: 13 }}>Both accounts need the same email ({user.email}). Only show listings cross over, never your crew, notes or photos.</p>

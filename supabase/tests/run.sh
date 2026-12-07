@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -216,3 +216,8 @@ t "can't see others' links" '^0$' "$(as $H "select count(*) from pitlog_links")"
 t "can't link yourself from the browser" 'permission denied' "$(as $H "insert into pitlog_links(user_id,pitlog_uid) values ('$H','fake')")"
 t "show mappings are server-only" 'permission denied' "$(as $A "select count(*) from pitlog_shows")"
 t "signed-out can't see links" 'permission denied' "$(anon "select count(*) from pitlog_links")"
+# ---- 0011: past shows ----
+svc "insert into attended(user_id,pitlog_show_id,date,lineup,venue,city) values ('$A','p1','2019-05-01','{Tool}','Arena','Philadelphia, PA')" >/dev/null
+t "members see show history" '^1$' "$(as $H "select count(*) from attended where user_id='$A'")"
+t "signed-out can't see show history" 'permission denied' "$(anon "select count(*) from attended")"
+t "can't write show history from the browser" 'permission denied' "$(as $A "insert into attended(user_id,pitlog_show_id,date) values ('$A','x','2020-01-01')")"
