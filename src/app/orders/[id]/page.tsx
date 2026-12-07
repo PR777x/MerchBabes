@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { db, requireUser } from '@/lib/supabase/server';
 import { people } from '@/lib/people';
-import { backOut, buyLabel, confirmDelivery, reportProblem, saveShipFrom, saveShipTo, startCheckout } from '@/app/actions/orders';
+import { backOut, buyLabel, confirmDelivery, directCancel, directConfirm, directHandedOff, reportProblem, saveShipFrom, saveShipTo, startCheckout } from '@/app/actions/orders';
 import { PARCELS } from '@/lib/shippo';
 import { usd, fmtWhen } from '@/lib/format';
 import { AddressFields, Banner, Rep, Stamp } from '@/components/ui';
@@ -13,6 +13,8 @@ import type { Order } from '@/lib/types';
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const STEPS = ['Payment', 'Label', 'In transit', 'Delivered', 'Complete'];
 const stepOf: Record<string, number> = { awaiting_payment: 0, paid: 1, label_created: 2, shipped: 3, delivered: 4, releasing: 4, released: 5 };
+const DIRECT_STEPS = ['Agree on payment', 'Handoff', 'Confirmed'];
+const directStepOf: Record<string, number> = { awaiting_handoff: 0, handed_off: 1, released: 3 };
 
 export default async function OrderPage({ params, searchParams }: Props) {
   const { id } = await params;
@@ -30,7 +32,9 @@ export default async function OrderPage({ params, searchParams }: Props) {
     s.from('order_events').select('type,created_at').eq('order_id', id).order('created_at'),
   ]);
   const cfg = Object.fromEntries(((settings ?? []) as { key: string; value: number }[]).map((r) => [r.key, r.value]));
-  const step = stepOf[o.status] ?? -1;
+  const direct = o.mode === 'direct';
+  const step = direct ? -1 : stepOf[o.status] ?? -1;
+  const dstep = direct ? directStepOf[o.status] ?? -1 : -1;
   const path = `/orders/${id}`;
   const autoRelease = o.delivered_at ? new Date(new Date(o.delivered_at).getTime() + (cfg.auto_release_days ?? 3) * 86400e3).toISOString() : null;
   const shipBy = o.paid_at ? new Date(new Date(o.paid_at).getTime() + (cfg.ship_window_days ?? 7) * 86400e3).toISOString() : null;
@@ -39,8 +43,9 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const report = (
     <details><summary className="mono dim" style={{ cursor: 'pointer' }}>Report a problem</summary>
       <form action={reportProblem.bind(null, id)} style={{ display: 'grid', gap: 10, marginTop: 10 }}>
-        <textarea className="inp" id="reason" name="reason" maxLength={600} required placeholder="Wrong size, damaged, never arrived…" />
-        <div><SubmitButton className="btn danger sm" pendingText="Reporting…">Freeze payment and report</SubmitButton></div>
+        <label className="sr-only" htmlFor="reason">What went wrong</label>
+        <textarea className="inp" id="reason" name="reason" maxLength={600} required placeholder={direct ? 'Paid but nothing arrived, stopped replying, wrong item…' : 'Wrong size, damaged, never arrived…'} />
+        <div><SubmitButton className="btn danger sm" pendingText="Reporting…">{direct ? 'Report to the board admin' : 'Freeze payment and report'}</SubmitButton></div>
       </form></details>
   );
 
@@ -50,12 +55,22 @@ export default async function OrderPage({ params, searchParams }: Props) {
       <Banner sp={sp} />
       <div className="sheet">
         <div style={{ display: 'grid', gap: 18 }}>
-          <div className="row"><Stamp s={o.status} /><span className="mono faint">{isBuyer ? `You’re buying from ${names[o.seller_id]}` : `You’re selling to ${names[o.buyer_id]}`}</span><Rep points={isBuyer ? rep[o.seller_id]?.hero ?? 0 : rep[o.buyer_id]?.fan ?? 0} /></div>
+          <div className="row"><Stamp s={o.status} /><span className="mono faint">{isBuyer ? `You’re buying from ${names[o.seller_id]}` : `You’re selling to ${names[o.buyer_id]}`}</span>{direct && <span className="st planned">Beta · direct</span>}<Rep points={isBuyer ? rep[o.seller_id]?.hero ?? 0 : rep[o.buyer_id]?.fan ?? 0} /></div>
           <h1 style={{ fontSize: 'clamp(36px,6vw,64px)' }}>{o.title}</h1>
           {step >= 0 && <div className="stepbar" aria-hidden="true"><span className="mono dim">{o.status === 'released' ? 'Complete' : `Step ${Math.min(step + 1, 5)} of 5 · ${STEPS[Math.min(step, 4)]}`}</span><div className="bar"><i style={{ width: `${Math.min(100, (o.status === 'released' ? 5 : step) * 20 + 10)}%` }} /></div></div>}
+          {dstep >= 0 && <>
+            <div className="stepbar" aria-hidden="true"><span className="mono dim">{o.status === 'released' ? 'Complete' : `Step ${dstep + 1} of 3 · ${DIRECT_STEPS[dstep]}`}</span><div className="bar"><i style={{ width: `${o.status === 'released' ? 100 : dstep * 33 + 15}%` }} /></div></div>
+            <ol className="steps">{DIRECT_STEPS.map((t, i) => <li key={t} className={i < dstep ? 'done' : i === dstep ? 'now' : ''}>{i < dstep ? '✓ ' : ''}{t}</li>)}</ol>
+          </>}
           {step >= 0 && <ol className="steps">{STEPS.map((t, i) => <li key={t} className={i < step || o.status === 'released' ? 'done' : i === step ? 'now' : ''}>{i < step || o.status === 'released' ? '✓ ' : ''}{t}</li>)}</ol>}
 
-          <section className="panel">
+          {direct ? <section className="panel">
+            <table className="receipt"><tbody>
+              <tr><td>Item{o.size && o.size !== 'None' ? ` · ${o.size}` : ''}</td><td>{usd(o.item_cents)}</td></tr>
+              <tr className="total"><td>{isBuyer ? 'Agreed price' : 'You receive'}</td><td>{usd(o.item_cents)}</td></tr>
+            </tbody></table>
+            <p className="faint" style={{ margin: 0, fontSize: 13 }}>Beta: paid directly between you two. MerchBabes adds no fees and doesn’t hold the money yet.</p>
+          </section> : <section className="panel">
             <table className="receipt"><tbody>
               <tr><td>Item{o.size && o.size !== 'None' ? ` · ${o.size}` : ''}</td><td>{usd(o.item_cents)}</td></tr>
               {isBuyer ? <>
@@ -64,7 +79,32 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 <tr className="total"><td>Total</td><td>{usd(o.total_cents)}</td></tr>
               </> : <tr className="total"><td>You receive</td><td>{usd(o.item_cents)}</td></tr>}
             </tbody></table>
-          </section>
+          </section>}
+
+          {/* ----- beta: arranged directly ----- */}
+          {direct && o.status === 'awaiting_handoff' && <section className="panel">
+            <h3>{isBuyer ? 'Work it out with your hero' : 'Work it out with the fan'}</h3>
+            <div className="notice"><b>Keep it safe.</b> Agree on price, payment and handoff in the thread below. Only you two (and the board admin) can see it. Meet in public at the show, or use a payment method with buyer protection, like PayPal Goods &amp; Services. Don’t send “friends &amp; family” payments to people you don’t know.</div>
+            {isSeller && <form action={directHandedOff.bind(null, id)} style={{ display: 'grid', gap: 10 }}>
+              <label className="f"><span>Tracking number (optional, if you mailed it)</span><input className="inp" id="tracking" name="tracking" maxLength={60} placeholder="9400 1000 0000 0000 0000 00" /></label>
+              <div><SubmitButton pendingText="Saving…">I handed it over / shipped it</SubmitButton></div>
+            </form>}
+            {isBuyer && <form action={directConfirm.bind(null, id)}><SubmitButton className="btn ok" pendingText="Confirming…">It’s in my hands</SubmitButton></form>}
+            <div className="row">
+              <form action={directCancel.bind(null, id)}><SubmitButton className="btn danger sm" pendingText="…">Call off the deal</SubmitButton></form>
+            </div>
+            {report}
+          </section>}
+          {direct && o.status === 'handed_off' && <section className="panel">
+            <h3>{isBuyer ? 'Your hero says it’s on the way' : 'Marked handed off'}</h3>
+            {o.tracking_number && <div className="kv"><div><span>Tracking</span><b style={{ userSelect: 'all' }}>{o.tracking_number}</b></div></div>}
+            <p className="dim" style={{ margin: 0 }}>{isBuyer ? 'Confirm only once it’s actually in your hands. That completes the deal and counts toward both your reputations.' : 'The fan confirms once it’s in their hands. That completes the deal and counts toward your reputation.'}</p>
+            {isBuyer && <form action={directConfirm.bind(null, id)}><SubmitButton className="btn ok" pendingText="Confirming…">It’s in my hands</SubmitButton></form>}
+            {report}
+          </section>}
+          {direct && o.status === 'disputed' && <section className="panel"><h3>Under review</h3><p className="dim" style={{ margin: 0 }}>The board admin is reviewing this deal and its thread. {o.dispute_reason ? `Reason: ${o.dispute_reason}` : ''}</p></section>}
+          {direct && o.status === 'released' && <section className="panel"><h3>Complete</h3><p className="dim" style={{ margin: 0 }}>Deal done. You both earned reputation{isBuyer ? '. Enjoy the merch.' : '.'}</p></section>}
+          {direct && o.status === 'cancelled' && <section className="panel"><h3>Called off</h3><p className="dim" style={{ margin: 0 }}>This deal was cancelled. The listing is back on the board.</p></section>}
 
           {/* ----- what to do next ----- */}
           {isBuyer && o.status === 'awaiting_payment' && <>
@@ -103,7 +143,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
               </form>}
           </section>}
 
-          {['label_created', 'shipped', 'delivered', 'releasing', 'released', 'disputed'].includes(o.status) && o.tracking_number && <section className="panel">
+          {!direct && ['label_created', 'shipped', 'delivered', 'releasing', 'released', 'disputed'].includes(o.status) && o.tracking_number && <section className="panel">
             <div className="kv">
               <div><span>Carrier</span><b>{(o.carrier ?? '').toUpperCase()}</b></div>
               <div><span>Tracking</span><b style={{ userSelect: 'all' }}>{o.tracking_url ? <a href={o.tracking_url} target="_blank" rel="noopener" style={{ color: 'var(--ember)' }}>{o.tracking_number}</a> : o.tracking_number}</b></div>
@@ -120,11 +160,11 @@ export default async function OrderPage({ params, searchParams }: Props) {
           </section>}
           {isBuyer && o.status === 'paid' && <section className="panel"><h3>Paid · waiting on your hero</h3><p className="dim" style={{ margin: 0 }}>They have until {fmtWhen(shipBy)} to ship, or you’re refunded automatically.</p>{report}</section>}
           {isSeller && ['shipped', 'delivered'].includes(o.status) && <section className="panel"><h3>{o.status === 'delivered' ? 'Delivered' : 'In transit'}</h3><p className="dim" style={{ margin: 0 }}>You’re paid when the fan confirms{autoRelease ? `, or automatically on ${fmtWhen(autoRelease)}` : ' or a few days after delivery'}.</p></section>}
-          {o.status === 'disputed' && <section className="panel"><h3>Under review</h3><p className="dim" style={{ margin: 0 }}>Payment is frozen while the board admin looks into it. {o.dispute_reason ? `Reason: ${o.dispute_reason}` : ''}</p></section>}
+          {!direct && o.status === 'disputed' && <section className="panel"><h3>Under review</h3><p className="dim" style={{ margin: 0 }}>Payment is frozen while the board admin looks into it. {o.dispute_reason ? `Reason: ${o.dispute_reason}` : ''}</p></section>}
           {o.status === 'releasing' && <section className="panel"><h3>Paying out</h3><p className="dim" style={{ margin: 0 }}>The transfer is in progress. If it stalls, it retries automatically.</p></section>}
-          {o.status === 'released' && <section className="panel"><h3>Complete</h3><p className="dim" style={{ margin: 0 }}>{isSeller ? `${usd(o.item_cents)} was sent to your Stripe account. Stripe pays it out on your normal schedule.` : 'Your hero has been paid. Enjoy the merch.'}</p></section>}
+          {!direct && o.status === 'released' && <section className="panel"><h3>Complete</h3><p className="dim" style={{ margin: 0 }}>{isSeller ? `${usd(o.item_cents)} was sent to your Stripe account. Stripe pays it out on your normal schedule.` : 'Your hero has been paid. Enjoy the merch.'}</p></section>}
           {o.status === 'refunded' && <section className="panel"><h3>Refunded</h3><p className="dim" style={{ margin: 0 }}>{isBuyer ? `${usd(o.total_cents)} is on its way back to your card. Banks take 5–10 days.` : 'The fan was refunded and the listing is back on the board.'}</p></section>}
-          {o.status === 'cancelled' && <section className="panel"><h3>Cancelled</h3><p className="dim" style={{ margin: 0 }}>No money changed hands. The listing is back on the board.</p></section>}
+          {!direct && o.status === 'cancelled' && <section className="panel"><h3>Cancelled</h3><p className="dim" style={{ margin: 0 }}>No money changed hands. The listing is back on the board.</p></section>}
 
           {!!events?.length && <details><summary className="mono faint" style={{ cursor: 'pointer' }}>Order history</summary>
             <div className="list" style={{ marginTop: 10 }}>{(events as { type: string; created_at: string }[]).map((e, i) => <div key={i} className="li"><span>{e.type.replace(/_/g, ' ')}</span><span className="mono faint">{fmtWhen(e.created_at)}</span></div>)}</div></details>}

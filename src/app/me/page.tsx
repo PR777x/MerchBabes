@@ -6,17 +6,19 @@ import { saveShipFrom } from '@/app/actions/orders';
 import { openStripeDashboard, startPayouts } from '@/app/actions/payouts';
 import { AddressFields, Banner, Rep } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
+import { paymentsOn } from '@/lib/settings';
 
 export default async function Me({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser('/me');
   const sp = await searchParams;
   if (sp.payouts === 'done') await refreshPayoutStatus(user.id).catch(() => false);
   const s = await db();
-  const [{ data: p }, { data: r }, { data: from }, { data: hasAcct }] = await Promise.all([
+  const [{ data: p }, { data: r }, { data: from }, { data: hasAcct }, pay] = await Promise.all([
     s.from('profiles').select('handle,display_name,bio,home_metro,payouts_ready').eq('id', user.id).single(),
     s.from('reputation').select('hero_points,fan_points').eq('id', user.id).maybeSingle(),
     s.from('ship_from').select('*').eq('owner_id', user.id).maybeSingle(),
     s.rpc('has_stripe_account'),
+    paymentsOn(),
   ]);
   const hero = r?.hero_points ?? 0, fan = r?.fan_points ?? 0;
   return (
@@ -29,7 +31,8 @@ export default async function Me({ searchParams }: { searchParams: Promise<Recor
 
       <section className="panel" id="payouts">
         <h2>Payouts</h2>
-        {p?.payouts_ready ? <>
+        {!pay ? <p className="dim" style={{ margin: 0 }}><b style={{ color: 'var(--fg)' }}>Not needed during the beta.</b> Right now fans and heroes pay each other directly, so you can offer and post drops without setting anything up. When held payments turn on, you’ll set up payouts here.</p>
+        : p?.payouts_ready ? <>
           <p style={{ margin: 0 }}><b style={{ color: 'var(--emerald)' }}>Ready.</b> You can offer on wants and post drops. Money lands in your Stripe account when fans confirm delivery.</p>
           <form action={openStripeDashboard}><SubmitButton className="btn ghost" pendingText="Opening…">Open Stripe dashboard</SubmitButton></form>
         </> : <>

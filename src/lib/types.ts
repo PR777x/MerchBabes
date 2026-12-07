@@ -1,9 +1,10 @@
 export type OrderStatus =
   | 'awaiting_payment' | 'paid' | 'label_created' | 'shipped' | 'delivered'
-  | 'releasing' | 'released' | 'disputed' | 'refunding' | 'refunded' | 'cancelled';
+  | 'releasing' | 'released' | 'disputed' | 'refunding' | 'refunded' | 'cancelled'
+  | 'awaiting_handoff' | 'handed_off';
 
 export type Order = {
-  id: string; kind: 'want' | 'drop'; want_id: string | null; offer_id: string | null; drop_id: string | null; claim_id: string | null;
+  id: string; kind: 'want' | 'drop'; mode?: 'escrow' | 'direct'; want_id: string | null; offer_id: string | null; drop_id: string | null; claim_id: string | null;
   buyer_id: string; seller_id: string; title: string; size: string;
   item_cents: number; shipping_cents: number; fee_cents: number; total_cents: number;
   status: OrderStatus; ship_to_masked: string | null;
@@ -24,5 +25,5 @@ export const STATUS_LABEL: Record<string, string> = {
   pending: 'Pending', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn',
   awaiting_payment: 'Awaiting payment', paid: 'Paid · held', label_created: 'Label created', shipped: 'In transit',
   delivered: 'Delivered', releasing: 'Paying out', released: 'Complete', disputed: 'Under review',
-  refunding: 'Refunding', refunded: 'Refunded',
+  refunding: 'Refunding', refunded: 'Refunded', awaiting_handoff: 'Arranging', handed_off: 'Handed off',
 };

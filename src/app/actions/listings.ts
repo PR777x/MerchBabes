@@ -93,8 +93,9 @@ export async function makeOffer(wantId: string, form: FormData) {
 export async function setOfferStatus(wantId: string, offerId: string, status: 'withdrawn' | 'declined') {
   await requireUser(`/wants/${wantId}`);
   const s = await db();
-  const { data, error } = await s.from('offers').update({ status }).eq('id', offerId).select('id').maybeSingle();
+  const { data, error } = await s.from('offers').update({ status }).eq('id', offerId).select('id,hero_id').maybeSingle();
   if (error || !data) back(`/wants/${wantId}`, friendly(error, 'That offer can’t be changed anymore.'));
+  if (status === 'declined') await notify(data.hero_id, { subject: 'Offer declined', body: 'The fan passed on your offer. The want may still be open if you want to try a different price.', path: `/wants/${wantId}`, cta: 'See the want' });
   back(`/wants/${wantId}`, status === 'withdrawn' ? 'Offer withdrawn.' : 'Offer declined.', 'm');
 }
 
@@ -103,9 +104,12 @@ export async function acceptOffer(wantId: string, offerId: string) {
   const s = await db();
   const { data: orderId, error } = await s.rpc('accept_offer', { p_offer: offerId });
   if (error) back(`/wants/${wantId}`, friendly(error));
-  const { data: o } = await s.from('orders').select('seller_id,title,pay_by').eq('id', orderId).single();
-  await notify(o?.seller_id, { subject: `Offer accepted: ${o?.title}`, body: `Your offer was accepted. Wait for the fan to pay before you buy anything. Once it’s paid, you’ll get another email.`, path: `/orders/${orderId}`, cta: 'Open the order' });
-  redirect(`/orders/${orderId}?m=${encodeURIComponent('Hero locked in. Add your shipping address and pay to start the run.')}`);
+  const { data: o } = await s.from('orders').select('*').eq('id', orderId).single();
+  const direct = o?.mode === 'direct';
+  await notify(o?.seller_id, direct
+    ? { subject: `Offer accepted: ${o?.title}`, body: `Your offer was accepted. Agree on payment and handoff with the fan in the deal thread.`, path: `/orders/${orderId}`, cta: 'Open the deal' }
+    : { subject: `Offer accepted: ${o?.title}`, body: `Your offer was accepted. Wait for the fan to pay before you buy anything. Once it’s paid, you’ll get another notice.`, path: `/orders/${orderId}`, cta: 'Open the order' });
+  redirect(`/orders/${orderId}?m=${encodeURIComponent(direct ? 'Hero locked in. Work out payment and the handoff in the thread below.' : 'Hero locked in. Add your shipping address and pay to start the run.')}`);
 }
 
 // ---------- drops ----------
@@ -186,8 +190,9 @@ export async function claimDrop(dropId: string, form: FormData) {
 export async function setClaimStatus(dropId: string, claimId: string, status: 'withdrawn' | 'declined') {
   await requireUser(`/drops/${dropId}`);
   const s = await db();
-  const { data, error } = await s.from('claims').update({ status }).eq('id', claimId).select('id').maybeSingle();
+  const { data, error } = await s.from('claims').update({ status }).eq('id', claimId).select('id,fan_id').maybeSingle();
   if (error || !data) back(`/drops/${dropId}`, friendly(error, 'That claim can’t be changed anymore.'));
+  if (status === 'declined') await notify(data.fan_id, { subject: 'Claim declined', body: 'The hero passed on your claim. Check the drop for other sizes or units.', path: `/drops/${dropId}`, cta: 'See the drop' });
   back(`/drops/${dropId}`, status === 'withdrawn' ? 'Claim withdrawn.' : 'Claim declined.', 'm');
 }
 
@@ -196,9 +201,12 @@ export async function acceptClaim(dropId: string, claimId: string) {
   const s = await db();
   const { data: orderId, error } = await s.rpc('accept_claim', { p_claim: claimId });
   if (error) back(`/drops/${dropId}`, friendly(error));
-  const { data: o } = await s.from('orders').select('buyer_id,title').eq('id', orderId).single();
-  await notify(o?.buyer_id, { subject: `Claim accepted: ${o?.title}`, body: `The hero accepted your claim. Add your address and pay within 48 hours, or it goes back on the board.`, path: `/orders/${orderId}`, cta: 'Pay now' });
-  redirect(`/orders/${orderId}?m=${encodeURIComponent('Reserved. The fan has 48 hours to pay.')}`);
+  const { data: o } = await s.from('orders').select('*').eq('id', orderId).single();
+  const direct = o?.mode === 'direct';
+  await notify(o?.buyer_id, direct
+    ? { subject: `Claim accepted: ${o?.title}`, body: `The hero accepted your claim. Agree on payment and handoff in the deal thread.`, path: `/orders/${orderId}`, cta: 'Open the deal' }
+    : { subject: `Claim accepted: ${o?.title}`, body: `The hero accepted your claim. Add your address and pay within 48 hours, or it goes back on the board.`, path: `/orders/${orderId}`, cta: 'Pay now' });
+  redirect(`/orders/${orderId}?m=${encodeURIComponent(direct ? 'Reserved. Work out payment and the handoff with the fan in the thread below.' : 'Reserved. The fan has 48 hours to pay.')}`);
 }
 
 // ---------- threads ----------
@@ -213,6 +221,15 @@ export async function postMessage(kind: 'want' | 'drop' | 'order', threadId: str
   if (kind === 'order') {
     const { data: o } = await s.from('orders').select('buyer_id,seller_id,title').eq('id', threadId).single();
     if (o) await notify(o.buyer_id === user.id ? o.seller_id : o.buyer_id, { subject: `New message: ${o.title}`, body: body.slice(0, 300), path: returnTo, cta: 'Reply' });
+  } else {
+    // Listing threads: tell the listing owner, plus anyone else who has already posted there.
+    const { data: l } = kind === 'want'
+      ? await s.from('wants').select('owner_id,artist,item').eq('id', threadId).maybeSingle()
+      : await s.from('drops').select('owner_id:hero_id,artist,item').eq('id', threadId).maybeSingle();
+    const { data: others } = await s.from('messages').select('author_id').eq('thread_kind', kind).eq('thread_id', threadId).limit(200);
+    const to = new Set<string>([l?.owner_id, ...(others ?? []).map((m: { author_id: string }) => m.author_id)].filter(Boolean) as string[]);
+    to.delete(user.id);
+    for (const id of Array.from(to).slice(0, 10)) await notify(id, { subject: `New message: ${l?.artist ?? ''} — ${l?.item ?? ''}`, body: body.slice(0, 300), path: returnTo, cta: 'Reply' });
   }
   redirect(returnTo + '#thread');
 }

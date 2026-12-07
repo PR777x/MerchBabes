@@ -3,9 +3,10 @@ import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
 
 /*
- * Plain-text transactional email through Resend (https://resend.com).
- * Optional: without RESEND_API_KEY and EMAIL_FROM nothing is sent and the app works as before.
- * Failures are logged, never thrown, so a bad email setup can't break a payment or an order.
+ * Every notice lands in the in-app bell (the notifications table) and, when Resend is set up
+ * (RESEND_API_KEY + EMAIL_FROM), also goes out as a plain-text email.
+ * Failures are logged, never thrown, so a bad setup can't break a payment or an order.
+ * Before the notifications table exists, the in-app insert simply fails quietly.
  */
 type Note = { subject: string; body: string; path: string; cta: string };
 
@@ -26,8 +27,16 @@ async function send(to: string, n: Note) {
   if (!res.ok) console.error('email failed', res.status, (await res.text()).slice(0, 300));
 }
 
+async function inApp(userId: string, n: Note) {
+  const { error } = await admin().from('notifications').insert({
+    user_id: userId, title: oneLine(n.subject).slice(0, 160), body: n.body.slice(0, 400), link: n.path.startsWith('/') ? n.path : '/',
+  });
+  if (error && error.code !== '42P01' && !/notifications/.test(error.message)) console.error('in-app notify failed', error.message);
+}
+
 export async function notify(userId: string | null | undefined, n: Note) {
   if (!userId) return;
+  try { await inApp(userId, n); } catch (e) { console.error('in-app notify failed', e); }
   try {
     const { data } = await admin().auth.admin.getUserById(userId);
     if (data?.user?.email) await send(data.user.email, n);

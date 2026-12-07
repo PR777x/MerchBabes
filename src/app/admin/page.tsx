@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/supabase/server';
 import { admin, isAdmin } from '@/lib/supabase/admin';
-import { adminResolve } from '@/app/actions/orders';
+import { adminDirectResolve, adminResolve } from '@/app/actions/orders';
 import { resolveReport, setListingRemoved, setSuspended } from '@/app/actions/safety';
 import { usd, fmtWhen, ago } from '@/lib/format';
 import { cleanSearch } from '@/lib/board';
@@ -46,9 +46,14 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const card = (o: Order, actions: boolean) => (
     <div key={o.id} className="panel">
       <div className="row" style={{ justifyContent: 'space-between' }}><Link href={`/orders/${o.id}`} style={{ fontWeight: 600 }}>{o.title}</Link><Stamp s={o.status} /></div>
-      <div className="dim" style={{ fontSize: 14 }}>Paid {usd(o.total_cents)} · hero gets {usd(o.item_cents)} · tracking {o.tracking_number ?? 'none'} · updated {fmtWhen((o as Order & { updated_at: string }).updated_at)}</div>
+      <div className="dim" style={{ fontSize: 14 }}>{o.mode === 'direct' ? `Beta direct deal · agreed ${usd(o.item_cents)}` : `Paid ${usd(o.total_cents)} · hero gets ${usd(o.item_cents)}`} · tracking {o.tracking_number ?? 'none'} · updated {fmtWhen((o as Order & { updated_at: string }).updated_at)}</div>
       {o.dispute_reason && <div className="notice" style={{ margin: 0 }}><b>Reason:</b> {o.dispute_reason}</div>}
-      {actions && <div className="row">
+      {actions && o.mode === 'direct' && <div className="row">
+        <span className="dim" style={{ fontSize: 14 }}>No money is held on direct deals. Read the thread, then:</span>
+        <form action={adminDirectResolve.bind(null, o.id, 'cancel')}><SubmitButton className="btn danger sm" pendingText="…">Cancel deal</SubmitButton></form>
+        <form action={adminDirectResolve.bind(null, o.id, 'complete')}><SubmitButton className="btn ok sm" pendingText="…">Mark complete</SubmitButton></form>
+      </div>}
+      {actions && o.mode !== 'direct' && <div className="row">
         <form action={adminResolve.bind(null, o.id, 'refund')}><SubmitButton className="btn danger sm" pendingText="Refunding…">Refund fan in full</SubmitButton></form>
         <form action={adminResolve.bind(null, o.id, 'release')}><SubmitButton className="btn ok sm" pendingText="Paying…">Pay the hero</SubmitButton></form>
       </div>}

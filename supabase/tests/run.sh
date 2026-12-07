@@ -5,13 +5,14 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
 as(){ local who=$1; shift; $P -c "set role authenticated; set request.jwt.claim.sub='$who';" -c "$*" 2>&1 | pick; }
 svc(){ $P -c "set role service_role;" -c "$*" 2>&1 | pick; }
 t(){ if echo "$3" | grep -qE "$2"; then echo "PASS  $1"; else echo "FAIL  $1 -> $3"; fi; }
+PAYDEFAULT=$($P -c "select value from app_settings where key='payments_enabled'" | pick); $P -c "update app_settings set value=1 where key='payments_enabled'" >/dev/null
 $P -c "insert into auth.users(id,email,raw_user_meta_data) values ('$A','a@x','{\"full_name\":\"Fan A\"}'),('$H','h@x','{}'),('$X','x@x','{}')"
 t "signup creates profile" '^3$' "$($P -c 'select count(*) from profiles')"
 W=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Ghost','Tour tee') returning id"); t "fan posts want" '^[0-9a-f-]{36}$' "$W"
@@ -82,4 +83,39 @@ O3=$(as $H "insert into offers(want_id,hero_id,price_cents) values ('$W3','$H',3
 $P -c "update profiles set banned=true where id='$H'"
 t "can't start order with banned hero" 'suspended' "$(as $A "select accept_offer('$O3')")"
 
-echo "Done. Any FAIL line above is a broken rule."
+# ---- 0005: beta direct mode ----
+$P -c "update profiles set banned=false, payouts_ready=false where id in ('$H','$X')"
+t "payments off by default" '^0$' "$PAYDEFAULT"
+svc "update app_settings set value=0 where key='payments_enabled'" >/dev/null
+W5=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Deftones','Hoodie') returning id")
+O5=$(as $X "insert into offers(want_id,hero_id,price_cents) values ('$W5','$X',4500) returning id")
+D5=$(as $A "select accept_offer('$O5')"); t "accept works without payouts in beta" '^[0-9a-f-]{36}$' "$D5"
+t "beta order is direct, no fees" 'direct\|awaiting_handoff\|4500\|0\|0' "$(svc "select mode||'|'||status||'|'||item_cents||'|'||shipping_cents||'|'||fee_cents from orders where id='$D5'")"
+t "fan can't mark handed off" 'Only the hero' "$(as $A "select direct_handed_off('$D5')")"
+t "stranger can't confirm" 'Only the fan' "$(as $H "select direct_confirm('$D5')")"
+t "hero marks handed off" '^$' "$(as $X "select direct_handed_off('$D5','9400 1234')")"
+t "can't cancel after handoff" 'report a problem' "$(as $A "select direct_cancel('$D5')")"
+t "hero can't confirm own deal" 'Only the fan' "$(as $X "select direct_confirm('$D5')")"
+t "fan confirms -> complete" '^$' "$(as $A "select direct_confirm('$D5')")"
+t "want fulfilled, order released" 'fulfilled\|released' "$(svc "select w.status||'|'||o.status from wants w, orders o where w.id='$W5' and o.id='$D5'")"
+t "beta deal earns reputation" '^3$' "$(as $A "select hero_points from reputation where id='$X'")"
+W6=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Tool','Poster') returning id")
+O6=$(as $X "insert into offers(want_id,hero_id,price_cents) values ('$W6','$X',3000) returning id")
+D6=$(as $A "select accept_offer('$O6')")
+t "stranger can't cancel" 'Only the people' "$(as $H "select direct_cancel('$D6')")"
+t "hero cancels before handoff" '^$' "$(as $X "select direct_cancel('$D6')")"
+t "cancel reopens the want" 'open\|cancelled' "$(svc "select w.status||'|'||o.status from wants w, orders o where w.id='$W6' and o.id='$D6'")"
+t "client can't admin-resolve" 'permission denied' "$(as $A "select direct_resolve('$D6','complete')")"
+svc "update app_settings set value=1 where key='payments_enabled'" >/dev/null
+W7=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Mastodon','Hat') returning id")
+O7=$(as $X "insert into offers(want_id,hero_id,price_cents) values ('$W7','$X',2500) returning id")
+t "payments on: payouts required again" 'payouts' "$(as $A "select accept_offer('$O7')")"
+svc "update app_settings set value=0 where key='payments_enabled'" >/dev/null
+# ---- 0005: notifications ----
+svc "insert into notifications(user_id,title,link) values ('$A','Hi A','/x'),('$H','Hi H','/y')" >/dev/null
+t "see only own notifications" '^1$' "$(as $A "select count(*) from notifications")"
+t "clients can't create notifications" 'permission denied' "$(as $A "insert into notifications(user_id,title) values ('$H','spam')")"
+t "can mark own read" '^1$' "$(as $A "with u as (update notifications set read_at=now() where user_id='$A' returning 1) select count(*) from u")"
+t "can't edit notification text" 'permission denied' "$(as $A "update notifications set title='x' where user_id='$A'")"
+t "can't mark others read" '^0$' "$(as $A "with u as (update notifications set read_at=now() where user_id='$H' returning 1) select count(*) from u")"
+t "links must be on-site" 'check constraint' "$(svc "insert into notifications(user_id,title,link) values ('$A','x','https://evil.example')")"

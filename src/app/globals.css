@@ -61,9 +61,9 @@ fieldset.fs legend { font-family: var(--font-mono), monospace; font-size: 11px; 
 .checks label { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); padding: 7px 10px; font-family: var(--font-mono), monospace; font-size: 11px; cursor: pointer; }
 
 .st { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono), monospace; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; padding: 4px 7px; border: 1px solid currentColor; line-height: 1; white-space: nowrap; color: var(--dim); }
-.st.open, .st.available, .st.awaiting_payment { color: var(--ember); }
+.st.open, .st.available, .st.awaiting_payment, .st.awaiting_handoff { color: var(--ember); }
 .st.claimed, .st.paid, .st.label_created, .st.pending, .st.releasing, .st.refunding { color: var(--amber); }
-.st.shipped, .st.in_hand { color: var(--sky); } .st.planned { color: var(--violet); }
+.st.shipped, .st.in_hand, .st.handed_off { color: var(--sky); } .st.planned { color: var(--violet); }
 .st.fulfilled, .st.released, .st.delivered, .st.accepted { color: var(--emerald); }
 .st.disputed, .st.removed { color: var(--rose); } .st.cancelled, .st.refunded, .st.closed, .st.declined, .st.withdrawn { color: var(--zinc); }
 
@@ -199,3 +199,10 @@ dialog.lightbox img { width: 100%; height: calc(100vh - 80px); object-fit: conta
 .stats > div { background: var(--card); padding: 12px 14px; display: grid; gap: 2px; }
 .stats b { font-family: var(--font-display), sans-serif; font-weight: 400; font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; }
 .stats span { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+
+/* notifications */
+nav.links a.bell { position: relative; display: inline-flex; align-items: center; padding: 7px 10px; }
+.badge { position: absolute; top: 1px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--ember); color: var(--ink); font: 700 10px/18px var(--font-mono), monospace; letter-spacing: 0; text-align: center; }
+.note.unread { border-left: 3px solid var(--ember); }
+.note .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ember); margin-right: 8px; vertical-align: middle; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

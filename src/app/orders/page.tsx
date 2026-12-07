@@ -12,12 +12,12 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
   const all = (data ?? []) as Order[];
   const buying = all.filter((o) => o.buyer_id === user.id), selling = all.filter((o) => o.seller_id === user.id);
   const needs = (o: Order) => o.buyer_id === user.id
-    ? (o.status === 'awaiting_payment' ? 'Pay to start' : ['label_created', 'shipped', 'delivered'].includes(o.status) ? 'Confirm when it arrives' : '')
-    : (o.status === 'paid' ? 'Buy label and ship' : '');
+    ? (o.status === 'awaiting_payment' ? 'Pay to start' : o.status === 'awaiting_handoff' ? 'Arrange payment and handoff' : ['label_created', 'shipped', 'delivered', 'handed_off'].includes(o.status) ? 'Confirm when it arrives' : '')
+    : (o.status === 'paid' ? 'Buy label and ship' : o.status === 'awaiting_handoff' ? 'Arrange the handoff' : '');
   const list = (rows: Order[], empty: string) => rows.length ? (
     <div className="list">{rows.map((o) => (
       <Link key={o.id} className="li" href={`/orders/${o.id}`}>
-        <div><div className="t">{o.title}</div><div className="s">{usd(o.buyer_id === user.id ? o.total_cents : o.item_cents)} · {ago(o.created_at)}{needs(o) ? <> · <b style={{ color: 'var(--ember)' }}>{needs(o)}</b></> : null}</div></div>
+        <div><div className="t">{o.title}</div><div className="s">{usd(o.buyer_id === user.id && o.mode !== 'direct' ? o.total_cents : o.item_cents)} · {ago(o.created_at)}{o.mode === 'direct' ? ' · direct' : ''}{needs(o) ? <> · <b style={{ color: 'var(--ember)' }}>{needs(o)}</b></> : null}</div></div>
         <Stamp s={o.status} />
       </Link>))}</div>
   ) : <p className="dim" style={{ margin: 0 }}>{empty}</p>;
