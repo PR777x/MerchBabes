@@ -23,7 +23,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Recor
     <div className="wrap page" style={{ maxWidth: 900 }}>
       <span className="mono faint">Backstage pass</span>
       <h1>{p?.display_name || `@${p?.handle}`}</h1>
-      <div className="row"><Rep points={hero + fan} /><span className="mono dim">{hero} hero pts · {fan} fan pts</span></div>
+      <div className="row"><Rep points={hero + fan} /><span className="mono dim">{hero} hero pts · {fan} fan pts</span><Link className="btn ghost sm" href={`/u/${p?.handle}`}>View public profile</Link></div>
       <Banner sp={sp} />
       {sp.payouts === 'retry' && <div className="banner err">The Stripe link expired. Start again below.</div>}
 

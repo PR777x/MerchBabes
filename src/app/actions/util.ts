@@ -16,3 +16,10 @@ export function friendly(err: { message?: string; code?: string } | null | undef
   if (err.code === '23514') return 'Something in the form is too long or out of range.';
   return fallback;
 }
+
+/** True when the user already created `max` rows in `table` within the window. Blocks spam floods. */
+export async function overLimit(s: { from: (t: string) => any }, table: string, col: string, userId: string, max: number, minutes = 60) {
+  const since = new Date(Date.now() - minutes * 60000).toISOString();
+  const { count } = await s.from(table).select('id', { count: 'exact', head: true }).eq(col, userId).gte('created_at', since);
+  return (count ?? 0) >= max;
+}

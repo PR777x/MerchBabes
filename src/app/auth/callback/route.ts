@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/supabase/server';
 import { env } from '@/lib/env';
+import { isDefaultHandle } from '@/lib/format';
 
 /*
  * Supabase sends people here after Google or an email link.
@@ -15,7 +16,12 @@ export async function GET(req: Request) {
   if (code) {
     const s = await db();
     const { error } = await s.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${env.siteUrl}${next}`);
+    if (!error) {
+      const { data: { user } } = await s.auth.getUser();
+      const { data: p } = user ? await s.from('profiles').select('handle').eq('id', user.id).maybeSingle() : { data: null };
+      if (p && isDefaultHandle(p.handle)) return NextResponse.redirect(`${env.siteUrl}/welcome?next=${encodeURIComponent(next)}`);
+      return NextResponse.redirect(`${env.siteUrl}${next}`);
+    }
   }
   return NextResponse.redirect(`${env.siteUrl}/login?e=${encodeURIComponent('That sign-in link expired. Request a new one.')}`);
 }

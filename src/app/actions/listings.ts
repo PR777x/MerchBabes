@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { db, requireUser } from '@/lib/supabase/server';
 import { uploadPhoto } from '@/lib/photos';
 import { text, toCents } from '@/lib/format';
-import { back, friendly } from './util';
+import { back, friendly, overLimit } from './util';
 import { notify } from '@/lib/notify';
 import { usd } from '@/lib/format';
 
@@ -21,6 +21,9 @@ export async function postWant(form: FormData) {
   if (maxRaw && !max) back('/wants/new', 'Enter the bounty as a dollar amount, like 85.');
   const size = SIZES.includes(String(form.get('size'))) ? String(form.get('size')) : 'None';
   const s = await db();
+  if (await overLimit(s, 'wants', 'owner_id', user.id, 10)) back('/wants/new', 'You’ve posted a lot in the last hour. Try again later.');
+  const { data: dup } = await s.from('wants').select('id').eq('owner_id', user.id).eq('status', 'open').ilike('artist', artist).ilike('item', item).limit(1);
+  if (dup?.length) back(`/wants/${dup[0].id}`, 'You already have an open want for this item.');
   let photo: string | null = null;
   try { photo = await uploadPhoto(s, user.id, form.get('photo')); } catch (e) { back('/wants/new', (e as Error).message); }
   const { data, error } = await s.from('wants').insert({
@@ -48,6 +51,7 @@ export async function makeOffer(wantId: string, form: FormData) {
   const s = await db();
   const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
   if (!me?.payouts_ready) back(`/me`, 'Set up payouts before you offer to grab. That’s how you get paid.');
+  if (await overLimit(s, 'offers', 'hero_id', user.id, 30)) back(`/wants/${wantId}`, 'You’ve sent a lot of offers in the last hour. Try again later.');
   const { error } = await s.from('offers').insert({ want_id: wantId, hero_id: user.id, price_cents: price, note: text(form.get('note'), 200) });
   if (error) back(`/wants/${wantId}`, error.code === '23505' ? 'You already have an offer on this want.' : friendly(error));
   const { data: w } = await s.from('wants').select('owner_id,artist,item').eq('id', wantId).maybeSingle();
@@ -84,6 +88,7 @@ export async function postDrop(form: FormData) {
   const s = await db();
   const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
   if (!me?.payouts_ready) back('/me', 'Set up payouts before you post a drop. That’s how you get paid.');
+  if (await overLimit(s, 'drops', 'hero_id', user.id, 10)) back('/drops/new', 'You’ve posted a lot in the last hour. Try again later.');
   const photos: string[] = [];
   try {
     for (const f of form.getAll('photos').slice(0, 3)) { const url = await uploadPhoto(s, user.id, f); if (url) photos.push(url); }
@@ -113,6 +118,7 @@ export async function claimDrop(dropId: string, form: FormData) {
   const s = await db();
   const { data: d } = await s.from('drops').select('price_cents,accept_offers').eq('id', dropId).maybeSingle();
   if (!d) back('/', 'That drop isn’t available.');
+  if (await overLimit(s, 'claims', 'fan_id', user.id, 30)) back(`/drops/${dropId}`, 'You’ve sent a lot of claims in the last hour. Try again later.');
   const price = d.accept_offers ? toCents(form.get('price')) : d.price_cents;
   if (!price) back(`/drops/${dropId}`, 'Enter your price as a dollar amount.');
   const { error } = await s.from('claims').insert({ drop_id: dropId, fan_id: user.id, size: text(form.get('size'), 12), price_cents: price, note: text(form.get('note'), 200) });
@@ -146,6 +152,7 @@ export async function postMessage(kind: 'want' | 'drop' | 'order', threadId: str
   const body = text(form.get('body'), 600);
   if (!body) back(returnTo, 'Write a message first.');
   const s = await db();
+  if (await overLimit(s, 'messages', 'author_id', user.id, 60)) back(returnTo, 'You’re sending messages too fast. Wait a few minutes.');
   const { error } = await s.from('messages').insert({ thread_kind: kind, thread_id: threadId, author_id: user.id, body });
   if (error) back(returnTo, friendly(error, 'Only people on this listing can post in its thread.'));
   if (kind === 'order') {
@@ -166,4 +173,20 @@ export async function updateProfile(form: FormData) {
   }).eq('id', user.id);
   if (error) back('/me', error.code === '23505' ? 'That handle is taken.' : friendly(error));
   back('/me', 'Profile saved.', 'm');
+}
+
+// ---------- first sign-in ----------
+export async function saveWelcome(next: string, form: FormData) {
+  const user = await requireUser('/welcome');
+  const handle = String(form.get('handle') ?? '').trim().toLowerCase();
+  const back_ = `/welcome?next=${encodeURIComponent(next)}`;
+  if (!/^[a-z0-9_]{3,24}$/.test(handle)) back(back_, 'Handles are 3–24 characters: letters, numbers and underscores.');
+  if (/^fan_[0-9a-f]{12}$/.test(handle)) back(back_, 'Pick your own handle.');
+  const display = text(form.get('display_name'), 60);
+  if (!display) back(back_, 'Add the name people will see.');
+  const s = await db();
+  const { error } = await s.from('profiles').update({ handle, display_name: display, home_metro: text(form.get('home_metro'), 60), bio: text(form.get('bio'), 200) }).eq('id', user.id);
+  if (error) back(back_, error.code === '23505' ? 'That handle is taken. Try another.' : friendly(error));
+  const dest = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  redirect(`${dest}${dest.includes('?') ? '&' : '?'}m=${encodeURIComponent(`Welcome, ${display}.`)}`);
 }

@@ -39,3 +39,6 @@ export function maskAddress(a: { street1: string; city: string; state: string; z
   const street = a.street1.trim().replace(/^(\S{1,3})\S*/, '$1***').replace(/\s.*$/, ' ****');
   return `${street}, ${a.city}, ${a.state} ${a.zip.slice(0, 3)}**`;
 }
+
+/** Handles the database assigns at sign-up ("fan_" + 12 hex) until the person picks their own. */
+export const isDefaultHandle = (h: string | null | undefined) => !!h && /^fan_[0-9a-f]{12}$/.test(h);

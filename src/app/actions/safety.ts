@@ -3,13 +3,15 @@ import { requireUser } from '@/lib/supabase/server';
 import { db } from '@/lib/supabase/server';
 import { admin, isAdmin } from '@/lib/supabase/admin';
 import { text } from '@/lib/format';
-import { back, friendly } from './util';
+import { back, friendly, overLimit } from './util';
 
 export async function reportTarget(kind: 'want' | 'drop' | 'user', id: string, returnTo: string, form: FormData) {
   await requireUser(returnTo);
   const reason = text(form.get('reason'), 600);
   if (reason.length < 10) back(returnTo, 'Tell the admin what’s wrong, in a sentence or two.');
   const s = await db();
+  const { data: me } = await s.auth.getUser();
+  if (me.user && await overLimit(s, 'reports', 'reporter_id', me.user.id, 10)) back(returnTo, 'You’ve sent a lot of reports in the last hour. The admin will get to them.');
   const { error } = await s.from('reports').insert({ target_kind: kind, target_id: id, reason });
   if (error) back(returnTo, error.code === '23505' ? 'You already reported this. The admin will review it.' : friendly(error));
   back(returnTo, 'Reported. The board admin will review it.', 'm');
