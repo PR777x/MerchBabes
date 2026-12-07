@@ -41,7 +41,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
     svc.from('orders').select('*').order('created_at', { ascending: false }).limit(30),
     svc.from('reports').select('id,target_kind,target_id,reason,created_at').eq('status', 'open').order('created_at').limit(50),
   ]);
-  type Rep = { id: string; target_kind: 'want' | 'drop' | 'user'; target_id: string; reason: string; created_at: string };
+  type Rep = { id: string; target_kind: 'want' | 'drop' | 'user' | 'show'; target_id: string; reason: string; created_at: string };
   const openReports = (reports ?? []) as Rep[];
   const card = (o: Order, actions: boolean) => (
     <div key={o.id} className="panel">
@@ -137,10 +137,12 @@ async function AdminUsers({ sp, tabs }: { sp: SP; tabs: React.ReactNode }) {
 
 async function AdminListings({ sp, tabs }: { sp: SP; tabs: React.ReactNode }) {
   const svc = admin();
-  const kind = sp.kind === 'drops' ? 'drops' : 'wants';
+  const kind = sp.kind === 'drops' ? 'drops' : sp.kind === 'shows' ? 'shows' : 'wants';
   const { data } = kind === 'wants'
     ? await svc.from('wants').select('id,artist,item,status,created_at,owner_id').order('created_at', { ascending: false }).limit(60)
-    : await svc.from('drops').select('id,artist,item,status,created_at,hero_id').order('created_at', { ascending: false }).limit(60);
+    : kind === 'drops'
+    ? await svc.from('drops').select('id,artist,item,status,created_at,hero_id').order('created_at', { ascending: false }).limit(60)
+    : await svc.from('shows').select('id,artist:name,item:city,status,created_at,owner_id:created_by').order('created_at', { ascending: false }).limit(60);
   const rows = (data ?? []) as { id: string; artist: string; item: string; status: string; created_at: string; owner_id?: string; hero_id?: string }[];
   const ids = [...new Set(rows.map((r) => r.owner_id ?? r.hero_id).filter(Boolean))] as string[];
   const { data: ps } = ids.length ? await svc.from('profiles').select('id,handle').in('id', ids) : { data: [] };
@@ -151,17 +153,17 @@ async function AdminListings({ sp, tabs }: { sp: SP; tabs: React.ReactNode }) {
       <h1>Admin</h1>
       {tabs}
       <Banner sp={sp} />
-      <div className="row"><Link className={`btn sm ${kind === 'wants' ? '' : 'ghost'}`} href="/admin?tab=listings&kind=wants">Wants</Link><Link className={`btn sm ${kind === 'drops' ? '' : 'ghost'}`} href="/admin?tab=listings&kind=drops">Drops</Link></div>
+      <div className="row"><Link className={`btn sm ${kind === 'wants' ? '' : 'ghost'}`} href="/admin?tab=listings&kind=wants">Wants</Link><Link className={`btn sm ${kind === 'drops' ? '' : 'ghost'}`} href="/admin?tab=listings&kind=drops">Drops</Link><Link className={`btn sm ${kind === 'shows' ? '' : 'ghost'}`} href="/admin?tab=listings&kind=shows">Shows</Link></div>
       <div className="list">{rows.map((r) => {
         const owner = r.owner_id ?? r.hero_id ?? '';
-        const k = kind === 'wants' ? 'want' : 'drop';
+        const k = kind === 'wants' ? 'want' : kind === 'shows' ? 'show' : 'drop';
         return (
           <div key={r.id} className="li">
             <div><Link href={`/${kind}/${r.id}`} style={{ fontWeight: 600 }}>{r.artist} — {r.item}</Link><div className="s">by {handle[owner] ? <Link className="who" href={`/u/${handle[owner]}`}>@{handle[owner]}</Link> : 'unknown'} · {ago(r.created_at)}</div></div>
             <div className="row"><Stamp s={r.status} />
               {r.status === 'removed'
                 ? <form action={setListingRemoved.bind(null, k, r.id, false, here)}><SubmitButton className="btn ghost sm" pendingText="…">Restore</SubmitButton></form>
-                : ['open', 'available', 'closed', 'cancelled'].includes(r.status) && <form action={setListingRemoved.bind(null, k, r.id, true, here)}><SubmitButton className="btn danger sm" pendingText="…">Remove</SubmitButton></form>}
+                : ['open', 'available', 'closed', 'cancelled', 'listed'].includes(r.status) && <form action={setListingRemoved.bind(null, k, r.id, true, here)}><SubmitButton className="btn danger sm" pendingText="…">Remove</SubmitButton></form>}
             </div>
           </div>);
       })}</div>

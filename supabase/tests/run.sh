@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -119,3 +119,45 @@ t "can mark own read" '^1$' "$(as $A "with u as (update notifications set read_a
 t "can't edit notification text" 'permission denied' "$(as $A "update notifications set title='x' where user_id='$A'")"
 t "can't mark others read" '^0$' "$(as $A "with u as (update notifications set read_at=now() where user_id='$H' returning 1) select count(*) from u")"
 t "links must be on-site" 'check constraint' "$(svc "insert into notifications(user_id,title,link) values ('$A','x','https://evil.example')")"
+# ---- 0006: shows, going, booth photos, follows, profile fields ----
+anon(){ $P -c "set role anon;" -c "$*" 2>&1 | pick; }
+U="https://x.supabase.co/storage/v1/object/public/photos"
+S1=$(as $A "insert into shows(created_by,kind,name,lineup,starts_on,venue,city) values ('$A','concert','Deftones Tour','{Deftones,Mastodon}','2030-05-01','Wells Fargo Center','Philadelphia, PA') returning id")
+t "member adds a show" '^[0-9a-f-]{36}$' "$S1"
+t "can't add a show as someone else" 'row-level security' "$(as $H "insert into shows(created_by,name,starts_on,venue,city) values ('$A','Fake','2030-01-01','V','Philly')")"
+t "can't set going count directly" 'permission denied' "$(as $A "update shows set going_count=999 where id='$S1'")"
+t "creator can't remove (only cancel)" 'row-level security' "$(as $A "update shows set status='removed' where id='$S1'")"
+t "others can't edit a show" '^0$' "$(as $H "with u as (update shows set name='Hacked' where id='$S1' returning 1) select count(*) from u")"
+t "poster must be the creator's upload" 'check constraint' "$(as $A "update shows set poster_url='$U/$H/p.jpg' where id='$S1'")"
+t "creator sets own poster" '^1$' "$(as $A "with u as (update shows set poster_url='$U/$A/p.jpg' where id='$S1' returning 1) select count(*) from u")"
+as $H "insert into show_going(show_id,user_id,can_grab) values ('$S1','$H',true)" >/dev/null
+as $X "insert into show_going(show_id,user_id) values ('$S1','$X')" >/dev/null
+t "going count follows marks" '^2$' "$(anon "select going_count from shows where id='$S1'")"
+t "signed-out can't see who's going" 'permission denied' "$(anon "select count(*) from show_going")"
+t "members see who's going" '^2$' "$(as $A "select count(*) from show_going where show_id='$S1'")"
+t "can't mark someone else going" 'row-level security' "$(as $A "insert into show_going(show_id,user_id) values ('$S1','$H')")"
+as $X "delete from show_going where show_id='$S1' and user_id='$X'" >/dev/null
+t "unmarking lowers the count" '^1$' "$(anon "select going_count from shows where id='$S1'")"
+t "can't unmark others" '^1$' "$(as $A "delete from show_going where user_id='$H'"; anon "select going_count from shows where id='$S1'")"
+t "booth photo must be own upload" 'check constraint' "$(as $X "insert into show_photos(show_id,user_id,url) values ('$S1','$X','https://evil.example/x.jpg')")"
+t "member adds booth photo" '^1$' "$(as $X "with i as (insert into show_photos(show_id,user_id,url) values ('$S1','$X','$U/$X/b.jpg') returning 1) select count(*) from i")"
+t "can't delete others' booth photos" '^1$' "$(as $H "delete from show_photos where show_id='$S1'"; anon "select count(*) from show_photos where show_id='$S1'")"
+W8=$(as $A "insert into wants(owner_id,artist,item,show_id) values ('$A','Deftones','Poster','$S1') returning id")
+t "want tied to a show" "$S1" "$(anon "select show_id from wants where id='$W8'")"
+t "creator cancels a show" '^1$' "$(as $A "with u as (update shows set status='cancelled' where id='$S1' returning 1) select count(*) from u")"
+t "can't mark going on a cancelled show" 'row-level security' "$(as $X "insert into show_going(show_id,user_id) values ('$S1','$X')")"
+svc "update shows set status='removed' where id='$S1'" >/dev/null
+t "removed shows are hidden" '^0$' "$(anon "select count(*) from shows where id='$S1'")"
+t "follow an artist" '^1$' "$(as $A "with i as (insert into follows(user_id,artist) values ('$A','Deftones') returning 1) select count(*) from i")"
+t "no duplicate follows (any case)" 'duplicate key' "$(as $A "insert into follows(user_id,artist) values ('$A','DEFTONES')")"
+t "can't follow as someone else" 'row-level security' "$(as $A "insert into follows(user_id,artist) values ('$H','Tool')")"
+t "follows are public" '^1$' "$(anon "select count(*) from follows where user_id='$A'")"
+t "profile about + accent save" '^1$' "$(as $A "with u as (update profiles set about='Pit regular', accent='violet', banner_style='toxic', instagram='pit.fan' where id='$A' returning 1) select count(*) from u")"
+t "bad accent rejected" 'check constraint' "$(as $A "update profiles set accent='neon' where id='$A'")"
+t "banner must be own upload" 'check constraint' "$(as $A "update profiles set banner_url='$U/$H/x.jpg' where id='$A'")"
+t "own banner accepted" '^1$' "$(as $A "with u as (update profiles set banner_url='$U/$A/x.jpg' where id='$A' returning 1) select count(*) from u")"
+t "about is public" 'Pit regular' "$(anon "select about from profiles where id='$A'")"
+t "show reports allowed" '^1$' "$(as $H "with i as (insert into reports(reporter_id,target_kind,target_id,reason) values ('$H','show','$S1','Fake event listing') returning 1) select count(*) from i")"
+svc "update profiles set banned=true where id='$X'" >/dev/null
+t "suspended can't add shows" 'suspended' "$(as $X "insert into shows(created_by,name,starts_on,venue,city) values ('$X','Nope','2030-01-01','V','Philly')")"
+svc "update profiles set banned=false where id='$X'" >/dev/null

@@ -13,6 +13,7 @@ import { Thread } from '@/components/Thread';
 import { ReportForm } from '@/components/ReportForm';
 import { Gallery } from '@/components/Gallery';
 import { ShareButton } from '@/components/ShareButton';
+import { FollowButton, followedSet } from '@/components/FollowButton';
 import { BetaNote } from '@/components/BetaNote';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -44,6 +45,7 @@ export default async function WantPage({ params, searchParams }: Props) {
   const myOffer = offers.find((o) => o.hero_id === user?.id && ['pending', 'accepted'].includes(o.status));
   const pending = offers.filter((o) => o.status === 'pending').sort((a, b) => (p.rep[b.hero_id]?.hero ?? 0) - (p.rep[a.hero_id]?.hero ?? 0));
   const path = `/wants/${id}`;
+  const followed = await followedSet(s, user?.id, [w.artist]);
   const canPost = !!user && (mine || !!myOffer) && !['fulfilled', 'cancelled', 'removed'].includes(w.status);
   const canOffer = !pay || !!me?.payouts_ready;
 
@@ -98,11 +100,12 @@ export default async function WantPage({ params, searchParams }: Props) {
 
           {w.photo_url && <Gallery urls={[w.photo_url]} alt={`${w.artist} ${w.item}`} />}
           <div className="kv">
-            <div><span>Show</span><b>{w.show_name || '—'}</b></div><div><span>Date</span><b>{fmtDate(w.show_date) || '—'}</b></div>
+            <div><span>Show</span><b>{w.show_id ? <Link href={`/shows/${w.show_id}`} style={{ color: 'var(--ember)' }}>{w.show_name || 'See the show'} →</Link> : w.show_name || '—'}</b></div><div><span>Date</span><b>{fmtDate(w.show_date) || '—'}</b></div>
             <div><span>Venue</span><b>{w.venue || '—'}</b></div><div><span>City</span><b>{w.city || '—'}</b></div>
             {w.notes && <div className="wide"><span>Notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{w.notes}</b></div>}
           </div>
           <Link className="mono" href={`/shop/${encodeURIComponent(w.artist.toLowerCase().replace(/\s+/g, '-'))}`} style={{ color: 'var(--ember)' }}>More {w.artist} merch →</Link>
+          <FollowButton artist={w.artist} following={followed.has(w.artist.toLowerCase())} returnTo={path} signedIn={!!user} />
           {user && !mine && <ReportForm kind="want" id={id} returnTo={path} />}
         </div>
         <Thread kind="want" id={id} userId={user?.id ?? null} returnTo={path} names={p.names} handles={p.handles} canPost={canPost} closedNote="Offer to grab this want to join the thread." />

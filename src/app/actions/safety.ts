@@ -5,7 +5,7 @@ import { admin, isAdmin } from '@/lib/supabase/admin';
 import { text } from '@/lib/format';
 import { back, friendly, overLimit } from './util';
 
-export async function reportTarget(kind: 'want' | 'drop' | 'user', id: string, returnTo: string, form: FormData) {
+export async function reportTarget(kind: 'want' | 'drop' | 'user' | 'show', id: string, returnTo: string, form: FormData) {
   await requireUser(returnTo);
   const reason = text(form.get('reason'), 600);
   if (reason.length < 10) back(returnTo, 'Tell the admin what’s wrong, in a sentence or two.');
@@ -28,9 +28,10 @@ export async function resolveReport(reportId: string, action: 'remove' | 'ban' |
   let owner: string | null = r.target_kind === 'user' ? r.target_id : null;
   if (r.target_kind === 'want') owner = (await svc.from('wants').select('owner_id').eq('id', r.target_id).maybeSingle()).data?.owner_id ?? null;
   if (r.target_kind === 'drop') owner = (await svc.from('drops').select('hero_id').eq('id', r.target_id).maybeSingle()).data?.hero_id ?? null;
+  if (r.target_kind === 'show') owner = (await svc.from('shows').select('created_by').eq('id', r.target_id).maybeSingle()).data?.created_by ?? null;
 
   if (action === 'remove' && r.target_kind !== 'user') {
-    await svc.from(r.target_kind === 'want' ? 'wants' : 'drops').update({ status: 'removed' }).eq('id', r.target_id);
+    await svc.from(r.target_kind === 'want' ? 'wants' : r.target_kind === 'show' ? 'shows' : 'drops').update({ status: 'removed' }).eq('id', r.target_id);
   }
   if (action === 'ban') {
     if (!owner) back('/admin', 'Couldn’t find who posted this.');
@@ -64,14 +65,14 @@ export async function setSuspended(userId: string, suspend: boolean, returnTo: s
 }
 
 /** Admin: take a listing down or put it back. */
-export async function setListingRemoved(kind: 'want' | 'drop', id: string, remove: boolean, returnTo: string) {
+export async function setListingRemoved(kind: 'want' | 'drop' | 'show', id: string, remove: boolean, returnTo: string) {
   await requireAdmin();
   const svc = admin();
-  const table = kind === 'want' ? 'wants' : 'drops';
+  const table = kind === 'want' ? 'wants' : kind === 'show' ? 'shows' : 'drops';
   const { data: cur } = await svc.from(table).select('status').eq('id', id).maybeSingle();
   if (!cur) back(returnTo, 'Listing not found.');
   if (!remove && cur.status !== 'removed') back(returnTo, 'That listing isn’t removed.');
-  const status = remove ? 'removed' : kind === 'want' ? 'open' : 'available';
+  const status = remove ? 'removed' : kind === 'want' ? 'open' : kind === 'show' ? 'listed' : 'available';
   const { error } = await svc.from(table).update({ status }).eq('id', id);
   if (error) back(returnTo, 'That didn’t save. Try again.');
   back(returnTo, remove ? 'Listing removed.' : 'Listing restored.', 'm');

@@ -15,3 +15,10 @@ export async function uploadPhoto(s: Awaited<ReturnType<typeof db>>, userId: str
   if (error) throw new Error('The photo didn’t upload. Try again.');
   return s.storage.from('photos').getPublicUrl(path).data.publicUrl as string;
 }
+
+/** Deletes an old upload when it's in this user's own folder (e.g. a replaced avatar). Never throws. */
+export async function removeOwnPhoto(s: Awaited<ReturnType<typeof db>>, userId: string, url: string | null | undefined) {
+  const marker = `/storage/v1/object/public/photos/${userId}/`;
+  if (!url || !url.includes(marker)) return;
+  try { await s.storage.from('photos').remove([`${userId}/${url.split(marker)[1].split('?')[0]}`]); } catch { /* best effort */ }
+}

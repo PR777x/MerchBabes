@@ -7,6 +7,7 @@ import { text, toCents } from '@/lib/format';
 import { back, friendly, overLimit } from './util';
 import { paymentsOn } from '@/lib/settings';
 import { notify } from '@/lib/notify';
+import { alertFollowers } from '@/lib/alerts';
 import { usd } from '@/lib/format';
 
 const SIZES = ['None','XXS','XS','S','M','L','XL','2XL','3XL','4XL','One Size','Custom'];
@@ -26,6 +27,17 @@ function readWant(form: FormData, path: string) {
   };
 }
 
+type ShowBits = { show_name: string; show_date: string | null; venue: string; city: string };
+/** When the form tied this listing to a listed show, copy that show's details and keep the link. */
+async function tieShow<T extends ShowBits>(s: Awaited<ReturnType<typeof db>>, form: FormData, row: T): Promise<T & { show_id?: string | null }> {
+  if (!form.has('show_id')) return row; // picker not shown (no listed shows yet)
+  const id = String(form.get('show_id') ?? '');
+  if (!/^[0-9a-f-]{36}$/.test(id)) return { ...row, show_id: null };
+  const { data: sh } = await s.from('shows').select('id,name,starts_on,venue,city').eq('id', id).neq('status', 'removed').maybeSingle();
+  if (!sh) return { ...row, show_id: null };
+  return { ...row, show_id: sh.id, show_name: sh.name, show_date: sh.starts_on, venue: sh.venue, city: sh.city };
+}
+
 /** Uploads new photos from the form (already resized in the browser), up to `room` of them. */
 async function newPhotos(s: Awaited<ReturnType<typeof db>>, userId: string, form: FormData, path: string, room: number) {
   const urls: string[] = [];
@@ -37,14 +49,15 @@ async function newPhotos(s: Awaited<ReturnType<typeof db>>, userId: string, form
 
 export async function postWant(form: FormData) {
   const user = await requireUser('/wants/new');
-  const w = readWant(form, '/wants/new');
   const s = await db();
+  const w = await tieShow(s, form, readWant(form, '/wants/new'));
   if (await overLimit(s, 'wants', 'owner_id', user.id, 10)) back('/wants/new', 'You’ve posted a lot in the last hour. Try again later.');
   const { data: dup } = await s.from('wants').select('id').eq('owner_id', user.id).eq('status', 'open').ilike('artist', w.artist).ilike('item', w.item).limit(1);
   if (dup?.length) back(`/wants/${dup[0].id}`, 'You already have an open want for this item.');
   const [photo] = await newPhotos(s, user.id, form, '/wants/new', 1);
   const { data, error } = await s.from('wants').insert({ owner_id: user.id, ...w, photo_url: photo ?? null }).select('id').single();
   if (error) back('/wants/new', friendly(error));
+  await alertFollowers([w.artist], user.id, { title: `New want: ${w.artist} — ${w.item}`, body: `A fan wants it${w.show_name ? ` from ${w.show_name}` : ''}${w.city ? ` in ${w.city}` : ''}. Heading there? Offer to grab it.`, link: `/wants/${data.id}` });
   revalidatePath('/');
   redirect(`/wants/${data.id}?m=${encodeURIComponent('Your want is on the board.')}`);
 }
@@ -56,7 +69,7 @@ export async function updateWant(wantId: string, form: FormData) {
   const { data: cur } = await s.from('wants').select('owner_id,status,photo_url').eq('id', wantId).maybeSingle();
   if (!cur || cur.owner_id !== user.id) back(`/wants/${wantId}`, 'Only the fan who posted this can edit it.');
   if (!['open', 'cancelled'].includes(cur.status)) back(`/wants/${wantId}`, 'A want can’t be edited once a hero is locked in.');
-  const w = readWant(form, path);
+  const w = await tieShow(s, form, readWant(form, path));
   const keep = form.getAll('keep').map(String).filter((u) => u === cur.photo_url);
   const [fresh] = await newPhotos(s, user.id, form, path, 1);
   const { error } = await s.from('wants').update({ ...w, photo_url: fresh ?? keep[0] ?? null }).eq('id', wantId);
@@ -130,8 +143,8 @@ function readDrop(form: FormData, path: string) {
 
 export async function postDrop(form: FormData) {
   const user = await requireUser('/drops/new');
-  const dr = readDrop(form, '/drops/new');
   const s = await db();
+  const dr = await tieShow(s, form, readDrop(form, '/drops/new'));
   if (await paymentsOn()) {
     const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
     if (!me?.payouts_ready) back('/me', 'Set up payouts before you post a drop. That’s how you get paid.');
@@ -140,6 +153,7 @@ export async function postDrop(form: FormData) {
   const photos = await newPhotos(s, user.id, form, '/drops/new', 3);
   const { data, error } = await s.from('drops').insert({ hero_id: user.id, ...dr, photo_urls: photos }).select('id').single();
   if (error) back('/drops/new', friendly(error));
+  await alertFollowers([dr.artist], user.id, { title: `New drop: ${dr.artist} — ${dr.item}`, body: `${usd(dr.price_cents)} · qty ${dr.qty}${dr.show_name ? ` · ${dr.show_name}` : ''}${dr.city ? ` · ${dr.city}` : ''}. Claim it before it’s gone.`, link: `/drops/${data.id}` });
   revalidatePath('/');
   redirect(`/drops/${data.id}?m=${encodeURIComponent('Your drop is live.')}`);
 }
@@ -151,7 +165,7 @@ export async function updateDrop(dropId: string, form: FormData) {
   const { data: cur } = await s.from('drops').select('hero_id,status,qty,photo_urls').eq('id', dropId).maybeSingle();
   if (!cur || cur.hero_id !== user.id) back(`/drops/${dropId}`, 'Only the hero who posted this can edit it.');
   if (cur.status === 'removed') back(`/drops/${dropId}`, 'This drop was removed by the admin.');
-  const dr = readDrop(form, path);
+  const dr = await tieShow(s, form, readDrop(form, path));
   const { data: left } = await s.rpc('drop_remaining', { p_drop: dropId });
   const reserved = cur.qty - ((left as number | null) ?? cur.qty);
   if (dr.qty < reserved) back(path, `${reserved} already reserved, so the quantity can’t go below ${reserved}.`);
@@ -235,17 +249,6 @@ export async function postMessage(kind: 'want' | 'drop' | 'order', threadId: str
 }
 
 // ---------- profile ----------
-export async function updateProfile(form: FormData) {
-  const user = await requireUser('/me');
-  const handle = String(form.get('handle') ?? '').trim().toLowerCase();
-  if (!/^[a-z0-9_]{3,24}$/.test(handle)) back('/me', 'Handles are 3–24 characters: letters, numbers and underscores.');
-  const s = await db();
-  const { error } = await s.from('profiles').update({
-    handle, display_name: text(form.get('display_name'), 60), bio: text(form.get('bio'), 200), home_metro: text(form.get('home_metro'), 60),
-  }).eq('id', user.id);
-  if (error) back('/me', error.code === '23505' ? 'That handle is taken.' : friendly(error));
-  back('/me', 'Profile saved.', 'm');
-}
 
 // ---------- first sign-in ----------
 export async function saveWelcome(next: string, form: FormData) {

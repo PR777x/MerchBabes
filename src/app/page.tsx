@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { db } from '@/lib/supabase/server';
-import { usd, fmtDate, ago } from '@/lib/format';
 import { cleanSearch, liveDateFilter, searchFilter } from '@/lib/board';
-import { Banner, Stamp, SIZES, initials } from '@/components/ui';
+import { Banner, SIZES } from '@/components/ui';
+import { WantCard, DropCard } from '@/components/ListingCards';
+import { DateStub } from '@/components/DateStub';
+import { todayISO, dateRange, type Show } from '@/lib/shows';
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const PAGE = 24, MAX = 96;
@@ -43,10 +45,12 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
     list = (await applySort(qb, sort, priceCol).limit(n)).data ?? [];
   }
 
-  const [{ count: wantCount }, { count: dropCount }, { data: fulfilled }] = await Promise.all([
+  const t = todayISO();
+  const [{ count: wantCount }, { count: dropCount }, { data: fulfilled }, { data: upcoming }] = await Promise.all([
     s.from('wants').select('id', { count: 'exact', head: true }).eq('status', 'open').or(liveDateFilter(null)),
     s.from('drops').select('id', { count: 'exact', head: true }).eq('status', 'available'),
     s.from('wants').select('id,artist,item,city').eq('status', 'fulfilled').order('created_at', { ascending: false }).limit(6),
+    s.from('shows').select('id,name,starts_on,ends_on,venue,city,going_count').eq('status', 'listed').or(`starts_on.gte.${t},ends_on.gte.${t}`).order('starts_on').limit(6),
   ]);
 
   const href = (over: Record<string, string | number | null>) => {
@@ -103,19 +107,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
           </form>
         </details>
 
-        {list.length ? <div className="grid">{list.map((x) => tab === 'wants' ? (
-          <Link key={x.id} className="card" href={`/wants/${x.id}`}>
-            <div className="ph"><span className="ini">{initials(x.artist)}</span>{x.photo_url && <img alt="" src={x.photo_url} loading="lazy" />}<Stamp s={x.status} /></div>
-            <div className="bd"><div className="art">{x.artist}</div><div style={{ fontWeight: 600 }}>{x.item}</div>
-              <div className="meta">{[x.show_name, x.city, fmtDate(x.show_date)].filter(Boolean).join(' · ') || 'Any show'}</div>
-              <div className="foot"><span className="price">{x.max_cents ? usd(x.max_cents) : 'Open'}</span><span className="mono faint">{x.size !== 'None' ? `${x.size} · ` : ''}{ago(x.created_at)}</span></div></div>
-          </Link>) : (
-          <Link key={x.id} className="card" href={`/drops/${x.id}`}>
-            <div className="ph"><span className="ini">{initials(x.artist)}</span>{x.photo_urls?.[0] && <img alt="" src={x.photo_urls[0]} loading="lazy" />}<Stamp s={x.availability} /></div>
-            <div className="bd"><div className="art">{x.artist}</div><div style={{ fontWeight: 600 }}>{x.item}</div>
-              <div className="meta">{[x.show_name, x.city, fmtDate(x.show_date)].filter(Boolean).join(' · ') || 'Ships from the hero'}</div>
-              <div className="foot"><span className="price">{usd(x.price_cents)}</span><span className="mono faint">{x.sizes?.length ? `${x.sizes.join('/')} · ` : ''}qty {x.qty} · {ago(x.created_at)}</span></div></div>
-          </Link>))}</div>
+        {list.length ? <div className="grid">{list.map((x) => tab === 'wants' ? <WantCard key={x.id} w={x} /> : <DropCard key={x.id} d={x} />)}</div>
         : <div className="empty">
             <h2>{q || filtersOn ? 'Nothing matches' : tab === 'wants' ? 'No open wants yet' : 'No drops yet'}</h2>
             <p className="dim" style={{ margin: 0 }}>{q || filtersOn ? 'Try fewer filters or a different search.' : tab === 'wants' ? 'Post the first: the artist, the item, the show, and what you’ll pay.' : 'Heading to a show, or holding extras? List them with a price and quantity.'}</p>
@@ -123,6 +115,12 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
           </div>}
 
         {list.length === n && n < MAX && <div className="row" style={{ justifyContent: 'center' }}><Link className="btn ghost" href={href({ n: n + PAGE })} scroll={false}>Load more</Link></div>}
+
+        {!!upcoming?.length && <section style={{ display: 'grid', gap: 10 }} aria-label="Upcoming shows">
+          <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 28 }}>On the circuit</h2><Link className="mono" href="/shows" style={{ color: 'var(--ember)' }}>All shows →</Link></div>
+          <div className="circuit">{(upcoming as Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'venue' | 'city' | 'going_count'>[]).map((e) => (
+            <Link key={e.id} href={`/shows/${e.id}`}><DateStub date={e.starts_on} end={e.ends_on} /><div style={{ minWidth: 0 }}><div className="display" style={{ fontSize: 22 }}>{e.name}</div><div className="dim" style={{ fontSize: 13 }}>{e.city} · {dateRange(e)} · {e.going_count} going</div></div></Link>))}</div>
+        </section>}
 
         {!!fulfilled?.length && <section style={{ display: 'grid', gap: 10 }} aria-label="Recently fulfilled">
           <h2 style={{ fontSize: 28 }}>Recently fulfilled</h2>

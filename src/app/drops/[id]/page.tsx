@@ -13,6 +13,7 @@ import { Thread } from '@/components/Thread';
 import { ReportForm } from '@/components/ReportForm';
 import { Gallery } from '@/components/Gallery';
 import { ShareButton } from '@/components/ShareButton';
+import { FollowButton, followedSet } from '@/components/FollowButton';
 import { BetaNote } from '@/components/BetaNote';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -50,6 +51,7 @@ export default async function DropPage({ params, searchParams }: Props) {
   const pending = claims.filter((c) => c.status === 'pending').sort((a, b) => (p.rep[b.fan_id]?.fan ?? 0) - (p.rep[a.fan_id]?.fan ?? 0));
   const sizes = (d.sizes as string[]) ?? [];
   const path = `/drops/${id}`;
+  const followed = await followedSet(s, user?.id, [d.artist]);
   const canPost = !!user && (mine || !!myClaim) && d.status !== 'removed';
 
   return (
@@ -104,11 +106,12 @@ export default async function DropPage({ params, searchParams }: Props) {
 
           <Gallery urls={(d.photo_urls as string[]) ?? []} alt={`${d.artist} ${d.item}`} />
           <div className="kv">
-            <div><span>Sizes</span><b>{sizes.join(', ') || 'One size'}</b></div><div><span>Show</span><b>{d.show_name || '—'}</b></div>
+            <div><span>Sizes</span><b>{sizes.join(', ') || 'One size'}</b></div><div><span>Show</span><b>{d.show_id ? <Link href={`/shows/${d.show_id}`} style={{ color: 'var(--ember)' }}>{d.show_name || 'See the show'} →</Link> : d.show_name || '—'}</b></div>
             <div><span>Date</span><b>{fmtDate(d.show_date) || '—'}</b></div><div><span>City</span><b>{d.city || '—'}</b></div>
             {d.notes && <div className="wide"><span>Proof and notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{d.notes}</b></div>}
           </div>
           <Link className="mono" href={`/shop/${encodeURIComponent(d.artist.toLowerCase().replace(/\s+/g, '-'))}`} style={{ color: 'var(--ember)' }}>More {d.artist} merch →</Link>
+          <FollowButton artist={d.artist} following={followed.has(d.artist.toLowerCase())} returnTo={path} signedIn={!!user} />
           {user && !mine && <ReportForm kind="drop" id={id} returnTo={path} />}
         </div>
         <Thread kind="drop" id={id} userId={user?.id ?? null} returnTo={path} names={p.names} handles={p.handles} canPost={canPost} closedNote="Claim this drop to join the thread." />

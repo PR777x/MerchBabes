@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { Bebas_Neue, Inter, JetBrains_Mono } from 'next/font/google';
 import { currentUser, db } from '@/lib/supabase/server';
 import { isDefaultHandle } from '@/lib/format';
-import { isAdmin } from '@/lib/supabase/admin';
-import { signOut } from '@/app/actions/auth';
+import { Avatar } from '@/components/ui';
 import './globals.css';
 
 const display = Bebas_Neue({ weight: '400', subsets: ['latin'], variable: '--font-display' });
@@ -21,10 +20,9 @@ export const viewport: Viewport = { themeColor: '#0c0c0c' };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  const adminUser = user ? await isAdmin(user.id) : false;
   const s = user ? await db() : null;
   const [{ data: me }, unread] = s && user ? await Promise.all([
-    s.from('profiles').select('handle').eq('id', user.id).maybeSingle(),
+    s.from('profiles').select('handle,display_name,avatar_url').eq('id', user.id).maybeSingle(),
     s.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null).then((r) => (r.error ? 0 : r.count ?? 0)),
   ]) : [{ data: null }, 0];
   return (
@@ -35,16 +33,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Link className="logo" href="/"><i />MERCHBABES</Link>
           <Link className="btn sm cta-top" href="/wants/new">Post a want</Link>
           <nav className="links" aria-label="Main">
-            <Link href="/">The Board</Link>
+            <Link href="/">Board</Link>
+            <Link href="/shows">Shows</Link>
             {user && <Link href="/orders">Orders</Link>}
-            {user && <Link href="/me">My Pass</Link>}
             {user && <Link className="bell" href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.4A1 1 0 0 0 5.1 17h13.8a1 1 0 0 0 .8-1.6L18 12.6V9a6 6 0 0 0-6-6Zm0 19a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22Z" fill="currentColor" /></svg>
               {unread > 0 && <b className="badge">{unread > 99 ? '99+' : unread}</b>}
             </Link>}
-            {adminUser && <Link href="/admin">Admin</Link>}
             {user
-              ? <form action={signOut}><button type="submit">Sign out</button></form>
+              ? <Link className="me-chip" href="/me" aria-label="My Pass: profile, settings and sign out"><Avatar url={me?.avatar_url} name={me?.display_name || me?.handle || 'Me'} size={30} /></Link>
               : <Link href="/login">Sign in</Link>}
           </nav>
         </div></header>

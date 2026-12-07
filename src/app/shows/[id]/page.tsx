@@ -1,0 +1,147 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { currentUser, db } from '@/lib/supabase/server';
+import { isAdmin } from '@/lib/supabase/admin';
+import { people } from '@/lib/people';
+import { addBoothPhotos, removeBoothPhoto, setGoing, setShowCancelled } from '@/app/actions/shows';
+import { setListingRemoved } from '@/app/actions/safety';
+import { KINDS, SHOW_COLS, dateRange, doorsLabel, isPast, type Show } from '@/lib/shows';
+import { ago } from '@/lib/format';
+import { env } from '@/lib/env';
+import { Avatar, Banner, Who } from '@/components/ui';
+import { DateStub } from '@/components/DateStub';
+import { VenuePanel } from '@/components/VenuePanel';
+import { WantCard, DropCard } from '@/components/ListingCards';
+import { FollowButton, followedSet } from '@/components/FollowButton';
+import { PhotoPicker } from '@/components/PhotoPicker';
+import { ShareButton } from '@/components/ShareButton';
+import { ReportForm } from '@/components/ReportForm';
+import { SubmitButton } from '@/components/SubmitButton';
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+async function load(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const { data } = await (await db()).from('shows').select(SHOW_COLS).eq('id', id).maybeSingle();
+  return data as Show | null;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const e = await load((await params).id);
+  if (!e) return { title: 'Show not found · MerchBabes' };
+  const d = `${e.venue}, ${e.city} · ${dateRange(e)}${e.lineup.length ? ` · ${e.lineup.join(', ')}` : ''}`;
+  return { title: `${e.name} · ${dateRange(e)} · MerchBabes`, description: `${d}. See who’s going and every merch want and drop for this show.`, openGraph: { title: e.name, description: d } };
+}
+
+export default async function ShowPage({ params, searchParams }: Props) {
+  const [{ id }, sp, user] = await Promise.all([params, searchParams, currentUser()]);
+  const e = await load(id);
+  if (!e || (e.status === 'removed' && !user)) notFound();
+  const s = await db();
+  const path = `/shows/${id}`;
+  const [{ data: goingRows }, { data: wants }, { data: drops }, { data: photos }, { data: me }, adminUser] = await Promise.all([
+    user ? s.from('show_going').select('user_id,can_grab,created_at').eq('show_id', id).order('created_at').limit(300) : Promise.resolve({ data: [] }),
+    s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at').eq('show_id', id).in('status', ['open', 'claimed']).order('created_at', { ascending: false }).limit(48),
+    s.from('drops').select('id,artist,item,price_cents,qty,availability,sizes,show_name,city,show_date,photo_urls,status,created_at').eq('show_id', id).eq('status', 'available').order('created_at', { ascending: false }).limit(48),
+    s.from('show_photos').select('id,user_id,url,created_at').eq('show_id', id).order('created_at').limit(60),
+    user ? s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle() : Promise.resolve({ data: null }),
+    user ? isAdmin(user.id) : Promise.resolve(false),
+  ]);
+  const goers = (goingRows ?? []) as { user_id: string; can_grab: boolean }[];
+  const booth = (photos ?? []) as { id: string; user_id: string; url: string }[];
+  const { names, handles, profiles } = await people([e.created_by, ...goers.map((g) => g.user_id), ...booth.map((b) => b.user_id)]);
+  const mine = goers.find((g) => g.user_id === user?.id);
+  const heroes = goers.filter((g) => g.can_grab);
+  const past = isPast(e), live = e.status === 'listed' && !past, owner = user?.id === e.created_by;
+  const artists = e.lineup.length ? e.lineup : [];
+  const followed = await followedSet(s, user?.id, artists);
+  const enc = encodeURIComponent;
+  const prefill = `show_id=${e.id}${artists[0] ? `&artist=${enc(artists[0])}` : ''}`;
+
+  return (
+    <div className="wrap page">
+      <Link className="mono faint" href="/shows" style={{ textDecoration: 'none' }}>← Shows &amp; cons</Link>
+      <Banner sp={sp} />
+      {e.status === 'removed' && <div className="banner err">This show was removed by the board admin.</div>}
+      {e.poster_url && <div className="ebanner"><img src={e.poster_url} alt={`Poster for ${e.name}`} /></div>}
+
+      <div className="show-head">
+        <DateStub date={e.starts_on} end={e.ends_on} />
+        <div style={{ minWidth: 0, display: 'grid', gap: 10 }}>
+          <div className="row" style={{ gap: 6 }}><span className={`st k-${e.kind}`}>{KINDS[e.kind] ?? 'Other'}</span>{e.status === 'cancelled' && <span className="st cancelled">Cancelled</span>}{past && <span className="st closed">Past</span>}</div>
+          <h1 style={{ fontSize: 'clamp(40px,7vw,84px)', overflowWrap: 'anywhere' }}>{e.name}</h1>
+          <div className="dim">{dateRange(e)}{e.doors ? ` · doors ${doorsLabel(e.doors)}` : ''} · {e.venue}, {e.city}</div>
+          {!!artists.length && <div className="row" style={{ gap: 6 }} aria-label="Lineup">{artists.map((a) => <FollowButton key={a} artist={a} compact following={followed.has(a.toLowerCase())} returnTo={path} signedIn={!!user} />)}</div>}
+          <div className="row">
+            {user && live && (mine
+              ? <>
+                  <form action={setGoing.bind(null, id, 'off', path)}><SubmitButton className="going on big" pendingText="…">{mine.can_grab ? '✓ Going · can grab merch' : '✓ Going'}</SubmitButton></form>
+                  <form action={setGoing.bind(null, id, mine.can_grab ? 'going' : 'grab', path)}><SubmitButton className="btn ghost sm" pendingText="…">{mine.can_grab ? 'Stop offering to grab' : 'I can grab merch for others'}</SubmitButton></form>
+                </>
+              : <>
+                  <form action={setGoing.bind(null, id, 'going', path)}><SubmitButton className="going big" pendingText="…">I’m going</SubmitButton></form>
+                  <form action={setGoing.bind(null, id, 'grab', path)}><SubmitButton className="btn ghost sm" pendingText="…">Going, and I can grab merch</SubmitButton></form>
+                </>)}
+            {!user && live && <Link className="going big" href={`/login?next=${enc(path)}`}>I’m going</Link>}
+            <a className="btn ghost sm" href={`${path}/calendar`}>Add to calendar</a>
+            <ShareButton url={`${env.siteUrl}${path}`} title={`${e.name} · ${dateRange(e)}`} />
+          </div>
+          <div className="row" style={{ gap: 10 }}>
+            {!!goers.length && <div className="goers">{goers.slice(0, 10).map((g) => <Link key={g.user_id} href={`/u/${handles[g.user_id]}`} title={names[g.user_id]}><Avatar url={profiles[g.user_id]?.avatar_url} name={names[g.user_id] ?? '?'} size={32} /></Link>)}</div>}
+            <span className="mono dim">{e.going_count} going{!user && e.going_count ? ' · sign in to see who' : ''}</span>
+          </div>
+        </div>
+      </div>
+
+      {e.notes && <p className="dim" style={{ margin: 0, maxWidth: '70ch', whiteSpace: 'pre-wrap' }}>{e.notes}</p>}
+
+      {user && <section style={{ display: 'grid', gap: 10 }}>
+        <h2>Heroes who can grab · {heroes.length}</h2>
+        {heroes.length ? <div className="list">{heroes.map((g) => (
+          <div key={g.user_id} className="li"><Who id={g.user_id} p={{ names, handles }} /><Link className="btn ghost sm" href={`/wants/new?${prefill}`}>Post a want they’ll see</Link></div>))}</div>
+          : <p className="dim" style={{ margin: 0 }}>Nobody has offered to grab merch at this show yet.{live ? ' Going? Tap “Going, and I can grab merch” above.' : ''}</p>}
+      </section>}
+
+      <VenuePanel venue={e.venue} address={e.address} city={e.city} homeMetro={(me as { home_metro?: string } | null)?.home_metro ?? null} signedIn={!!user} />
+
+      <section style={{ display: 'grid', gap: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Merch booth · {booth.length}</h2></div>
+        {booth.length ? <div className="booth">{booth.map((b) => (
+          <figure key={b.id}>
+            <a href={b.url} target="_blank" rel="noopener noreferrer"><img src={b.url} alt={`Merch booth photo from ${names[b.user_id] ?? 'a fan'}`} loading="lazy" /></a>
+            <figcaption className="row" style={{ justifyContent: 'space-between' }}><span className="faint" style={{ fontSize: 12 }}>From {names[b.user_id] ?? 'a fan'}</span>
+              {(b.user_id === user?.id || adminUser) && <form action={removeBoothPhoto.bind(null, id, b.id)}><button className="linkbtn" type="submit">Remove</button></form>}</figcaption>
+          </figure>))}</div>
+          : <p className="faint" style={{ margin: 0 }}>No booth photos yet. If you see the merch table or the official merch post, add it so fans know what exists.</p>}
+        {user && e.status === 'listed' && <details><summary className="mono dim" style={{ cursor: 'pointer' }}>+ Add booth photos</summary>
+          <form action={addBoothPhotos.bind(null, id)} style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+            <PhotoPicker name="photos" max={6} hint="The merch table, the price board, or the official merch post." />
+            <div><SubmitButton className="btn sm" pendingText="Uploading…">Add photos</SubmitButton></div>
+          </form></details>}
+      </section>
+
+      <section style={{ display: 'grid', gap: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Wants for this show · {wants?.length ?? 0}</h2>{live && <Link className="btn sm" href={`/wants/new?${prefill}`}>Post a want for this show</Link>}</div>
+        {wants?.length ? <div className="grid">{wants.map((w: any) => <WantCard key={w.id} w={w} />)}</div> : <p className="faint" style={{ margin: 0 }}>No wants tied to this show yet.</p>}
+      </section>
+
+      <section style={{ display: 'grid', gap: 12 }}>
+        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Hero drops · {drops?.length ?? 0}</h2>{live && <Link className="btn ghost sm" href={`/drops/new?${prefill}`}>Post a drop for this show</Link>}</div>
+        {drops?.length ? <div className="grid">{drops.map((d: any) => <DropCard key={d.id} d={d} />)}</div> : <p className="faint" style={{ margin: 0 }}>No heroes have posted drops for this show yet.</p>}
+      </section>
+
+      <div className="panel">
+        <p className="dim" style={{ margin: 0 }}>Listed by <Who id={e.created_by} p={{ names, handles }} /> · {ago(e.created_at)}</p>
+        <div className="row">
+          {owner && e.status !== 'removed' && <Link className="btn ghost sm" href={`${path}/edit`}>Edit show</Link>}
+          {owner && e.status === 'listed' && <form action={setShowCancelled.bind(null, id, true)}><SubmitButton className="btn danger sm" pendingText="…">Mark cancelled</SubmitButton></form>}
+          {owner && e.status === 'cancelled' && <form action={setShowCancelled.bind(null, id, false)}><SubmitButton className="btn ghost sm" pendingText="…">It’s back on</SubmitButton></form>}
+          {adminUser && e.status !== 'removed' && <form action={setListingRemoved.bind(null, 'show', id, true, path)}><SubmitButton className="btn danger sm" pendingText="…">Remove (admin)</SubmitButton></form>}
+          {adminUser && e.status === 'removed' && <form action={setListingRemoved.bind(null, 'show', id, false, path)}><SubmitButton className="btn ghost sm" pendingText="…">Restore (admin)</SubmitButton></form>}
+        </div>
+        {user && !owner && <ReportForm kind="show" id={id} returnTo={path} />}
+      </div>
+    </div>
+  );
+}

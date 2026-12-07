@@ -1,8 +1,9 @@
 import { SIZES } from '@/components/ui';
 import { PhotoPicker } from '@/components/PhotoPicker';
+import { ShowPicker, type PickShow } from '@/components/ShowPicker';
 
-type Want = Partial<{ artist: string; item: string; size: string; max_cents: number | null; show_name: string; show_date: string | null; venue: string; city: string; notes: string; photo_url: string | null }>;
-type Drop = Partial<{ availability: string; artist: string; item: string; price_cents: number; qty: number; accept_offers: boolean; sizes: string[]; show_name: string; show_date: string | null; venue: string; city: string; notes: string; photo_urls: string[] }>;
+type Want = Partial<{ show_id: string | null; artist: string; item: string; size: string; max_cents: number | null; show_name: string; show_date: string | null; venue: string; city: string; notes: string; photo_url: string | null }>;
+type Drop = Partial<{ show_id: string | null; availability: string; artist: string; item: string; price_cents: number; qty: number; accept_offers: boolean; sizes: string[]; show_name: string; show_date: string | null; venue: string; city: string; notes: string; photo_urls: string[] }>;
 
 const dollars = (c?: number | null) => (c ? String(c / 100) : '');
 
@@ -31,7 +32,7 @@ function KeepPhotos({ urls }: { urls: string[] }) {
   );
 }
 
-export function WantFields({ d = {}, editing = false }: { d?: Want; editing?: boolean }) {
+export function WantFields({ d = {}, editing = false, shows = [] }: { d?: Want; editing?: boolean; shows?: PickShow[] }) {
   return (
     <>
       <fieldset className="fs"><legend>The merch</legend>
@@ -45,7 +46,7 @@ export function WantFields({ d = {}, editing = false }: { d?: Want; editing?: bo
         </div>
       </fieldset>
       <fieldset className="fs"><legend>The show</legend>
-        <ShowFields d={d} />
+        <ShowPicker shows={shows} defaultId={d.show_id}><ShowFields d={d} /></ShowPicker>
         <label className="f"><span>Booth and sizing notes</span><textarea className="inp" id="notes" name="notes" maxLength={600} defaultValue={d.notes ?? ''} placeholder="Black version only. If XL is gone, L works." /></label>
       </fieldset>
       <fieldset className="fs"><legend>Reference photo</legend>
@@ -56,7 +57,7 @@ export function WantFields({ d = {}, editing = false }: { d?: Want; editing?: bo
   );
 }
 
-export function DropFields({ d = {}, editing = false }: { d?: Drop; editing?: boolean }) {
+export function DropFields({ d = {}, editing = false, shows = [] }: { d?: Drop; editing?: boolean; shows?: PickShow[] }) {
   const sizes = d.sizes ?? [];
   return (
     <>
@@ -75,7 +76,7 @@ export function DropFields({ d = {}, editing = false }: { d?: Drop; editing?: bo
           <div className="checks">{SIZES.filter((z) => !['None', 'Custom', 'One Size'].includes(z)).map((z) => <label key={z}><input type="checkbox" name="sizes" value={z} defaultChecked={sizes.includes(z)} />{z}</label>)}</div></div>
       </fieldset>
       <fieldset className="fs"><legend>The show</legend>
-        <ShowFields d={d} />
+        <ShowPicker shows={shows} defaultId={d.show_id}><ShowFields d={d} /></ShowPicker>
         <label className="f"><span>Proof and notes</span><textarea className="inp" id="notes" name="notes" maxLength={600} defaultValue={d.notes ?? ''} placeholder="GA early entry. Ships within 3 days of the show." /></label>
       </fieldset>
       <fieldset className="fs"><legend>Photos · up to 3</legend>
