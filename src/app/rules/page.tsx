@@ -57,6 +57,13 @@ function BetaRules() {
         <li>Share addresses, phone numbers and payment handles only in your private deal thread, never on a listing or its public thread.</li>
         <li>Meet in a public place for in-person handoffs. The venue’s merch line is fine.</li>
       </ul>
+      <h2 id="safety">Staying safe</h2>
+      <ul>
+        <li><b>Hand-off code.</b> Every deal gives the fan a 4-digit code. Show it to your hero only once the merch is in your hands; entering it completes the deal for both of you.</li>
+        <li><b>Photo check.</b> Heroes can send a photo of the actual item and size tag before buying it, and the fan approves it.</li>
+        <li><b>Warnings in threads.</b> Asking for payment up front, Friends &amp; Family payments, gift cards, crypto or wire transfers, or moving the chat to another app, gets flagged to the other person. Those are the usual signs of a scam.</li>
+        <li><b>Block.</b> Block anyone from their profile or your deal. They can’t message you, offer, claim or ask you to grab again.</li>
+      </ul>
       <h2>Not allowed</h2>
       <ul>
         <li>Counterfeit, bootleg or unofficial merch presented as official.</li>

@@ -6,7 +6,7 @@ import { db, currentUser } from '@/lib/supabase/server';
 import { people } from '@/lib/people';
 import { paymentsOn } from '@/lib/settings';
 import { env } from '@/lib/env';
-import { acceptOffer, makeOffer, setOfferStatus, setWantStatus } from '@/app/actions/listings';
+import { acceptOffer, makeOffer, rolloverWant, setOfferStatus, setWantStatus } from '@/app/actions/listings';
 import { usd, fmtDate, ago } from '@/lib/format';
 import { Banner, Rep, Stamp, Who } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -16,6 +16,8 @@ import { Gallery } from '@/components/Gallery';
 import { ShareButton } from '@/components/ShareButton';
 import { FollowButton, followedSet } from '@/components/FollowButton';
 import { BetaNote } from '@/components/BetaNote';
+import { TrustLine } from '@/components/Trust';
+import { trustFor } from '@/lib/trust';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 type Offer = { id: string; hero_id: string; price_cents: number; note: string; status: string; created_at: string };
@@ -39,7 +41,7 @@ export default async function WantPage({ params, searchParams }: Props) {
   const [{ data: offerRows }, pay] = await Promise.all([s.from('offers').select('*').eq('want_id', id).order('created_at'), paymentsOn()]);
   const offers = (offerRows ?? []) as Offer[];
   const { data: order } = user ? await s.from('orders').select('id,status').eq('want_id', id).not('status', 'in', '(cancelled,refunded)').maybeSingle() : { data: null };
-  const p = await people([w.owner_id, ...offers.map((o) => o.hero_id)]);
+  const [p, trust] = await Promise.all([people([w.owner_id, ...offers.map((o) => o.hero_id)]), trustFor([w.owner_id, ...offers.map((o) => o.hero_id)])]);
   const { data: me } = user && pay ? await s.from('profiles').select('payouts_ready').eq('id', user.id).single() : { data: null };
 
   const mine = user?.id === w.owner_id;
@@ -53,6 +55,8 @@ export default async function WantPage({ params, searchParams }: Props) {
   ]);
   const canPost = !!user && (mine || !!myOffer) && !['fulfilled', 'cancelled', 'removed'].includes(w.status);
   const canOffer = !pay || !!me?.payouts_ready;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const showPassed = !!w.show_date && w.show_date < today && ['open', 'cancelled'].includes(w.status);
 
   return (
     <div className="wrap page">
@@ -64,9 +68,20 @@ export default async function WantPage({ params, searchParams }: Props) {
       <div className="sheet">
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="row"><Stamp s={w.status} /><span className="mono faint">Posted {ago(w.created_at)} by <Who id={w.owner_id} p={p} /></span><Rep points={(p.rep[w.owner_id]?.hero ?? 0) + (p.rep[w.owner_id]?.fan ?? 0)} /></div>
+          {!mine && <TrustLine t={trust[w.owner_id]} role="fan" />}
           <h1>{w.artist}</h1>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{w.item}</div>
           <div className="stub"><div><div className="mono">Max to the hero</div><div className="big">{w.max_cents ? usd(w.max_cents) : 'Open'}</div></div><div style={{ textAlign: 'right' }}><div className="mono">Size</div><div className="big">{w.size}</div></div></div>
+
+          {mine && showPassed && <section className="panel rollover">
+            <h3>That show has passed. Keep looking?</h3>
+            <p className="dim" style={{ margin: 0 }}>Got it already? Close the want. Otherwise move it so heroes at other dates can grab it for you.</p>
+            <div className="row">
+              <form action={rolloverWant.bind(null, id, 'next')}><SubmitButton className="btn sm" pendingText="Finding…">Move to the next date near me</SubmitButton></form>
+              <form action={rolloverWant.bind(null, id, 'any')}><SubmitButton className="btn ghost sm" pendingText="…">Any show on this tour</SubmitButton></form>
+              {w.status === 'open' && <form action={setWantStatus.bind(null, id, 'cancelled', path)}><SubmitButton className="btn ghost sm" pendingText="…">I got it, close it</SubmitButton></form>}
+            </div>
+          </section>}
 
           <section className="panel">
             {!user ? <p style={{ margin: 0 }}><Link href={`/login?next=${path}`} style={{ color: 'var(--ember)' }}>Sign in</Link> to offer to grab this.</p>

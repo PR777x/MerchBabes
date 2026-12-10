@@ -3,6 +3,7 @@ import { db } from '@/lib/supabase/server';
 import { postMessage } from '@/app/actions/listings';
 import { ago } from '@/lib/format';
 import { SubmitButton } from './SubmitButton';
+import { scamFlags } from '@/lib/scam';
 
 type Msg = { id: number; author_id: string; body: string; created_at: string };
 
@@ -24,6 +25,7 @@ export async function Thread({ kind, id, userId, returnTo, names, handles = {}, 
           <div key={m.id} className={`msg ${m.author_id === userId ? 'mine' : ''}`}>
             <div className="mono faint">{handles[m.author_id] ? <Link href={`/u/${handles[m.author_id]}`} className="who">{names[m.author_id]}</Link> : names[m.author_id] ?? 'Someone'} · {ago(m.created_at)}</div>
             <div className="bub">{m.body}</div>
+            {m.author_id !== userId && (() => { const f = scamFlags(m.body); return f.length ? <div className="scam" role="note"><b>Careful:</b> this message {f.join(', and ')}. Real fans won’t mind meeting at the show or using a payment with buyer protection. <Link href="/rules#safety">Safety tips</Link></div> : null; })()}
           </div>
         )) : <p className="faint" style={{ margin: 0 }}>{canPost ? 'No messages yet. Sort out sizing and timing here.' : closedNote ?? 'Join this listing to see the thread.'}</p>}
       </div>

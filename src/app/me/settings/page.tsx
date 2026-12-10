@@ -10,7 +10,15 @@ import { AddressFields, Banner } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { MeTabs } from '@/components/MeTabs';
 import { PushToggle } from '@/components/PushToggle';
-import { setDigest } from '@/app/actions/profile';
+import { resetCalendar, setDigest } from '@/app/actions/profile';
+import { removeSearch, saveSearch } from '@/app/actions/searches';
+import { unblockUser } from '@/app/actions/deals';
+import { describe, type Saved } from '@/lib/searches';
+import { calToken } from '@/lib/cal';
+import { env } from '@/lib/env';
+import { people } from '@/lib/people';
+import { SIZES } from '@/components/ui';
+import { CopyField } from '@/components/CopyField';
 import { connectPitlog, disconnectPitlog, resyncPitlog } from '@/app/actions/pitlog';
 import { pitlogReady } from '@/lib/pitlog';
 
@@ -31,6 +39,13 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   ]);
   const { data: dg } = await s.from('profiles').select('email_digest').eq('id', user.id).maybeSingle();
   const digestOn = (dg as { email_digest?: boolean } | null)?.email_digest !== false;
+  const [{ data: searches }, { data: blocked }, cal] = await Promise.all([
+    s.from('saved_searches').select('id,artist,words,size,max_cents,kind').eq('user_id', user.id).order('created_at'),
+    s.from('blocks').select('blocked,created_at').eq('blocker', user.id).order('created_at', { ascending: false }).limit(200),
+    calToken(user.id),
+  ]);
+  const bp = await people(((blocked ?? []) as { blocked: string }[]).map((b) => b.blocked));
+  const calUrl = cal ? `${env.siteUrl}/api/cal/${cal}.ics` : null;
   const { data: pl } = await s.from('pitlog_links').select('pitlog_handle,linked_at').eq('user_id', user.id).maybeSingle();
   return (
     <div className="wrap page" style={{ maxWidth: 900 }}>
@@ -64,6 +79,43 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         <p className="dim" style={{ margin: 0 }}>Offers, messages and deal updates are emailed right away. Everything else in your bell (new tour dates and drops for bands you follow, matches, show reminders) comes as one morning email, only on days something happened.</p>
         <div className="row"><span className={`st ${digestOn ? 'released' : 'cancelled'}`}>Morning email {digestOn ? 'on' : 'off'}</span>
           <form action={setDigest.bind(null, !digestOn)}><SubmitButton className="btn ghost sm" pendingText="…">{digestOn ? 'Turn off' : 'Turn on'}</SubmitButton></form></div>
+      </section>
+
+      <section className="panel" id="searches">
+        <h2>Saved searches{searches?.length ? ` · ${searches.length}` : ''}</h2>
+        <p className="dim" style={{ margin: 0 }}>Get an alert the moment a matching drop or want goes up, by phone alert, in your bell, and in the morning email. Up to 20.</p>
+        {!!searches?.length && <div className="list">{(searches as Saved[]).map((x) => (
+          <div key={x.id} className="li"><span style={{ minWidth: 0 }}>{describe(x)}</span><form action={removeSearch.bind(null, x.id)}><SubmitButton className="btn ghost sm" pendingText="…">Remove</SubmitButton></form></div>))}</div>}
+        <form action={saveSearch} className="filter-grid" style={{ padding: 0 }}>
+          <input type="hidden" name="back" value="/me/settings#searches" />
+          <label className="f"><span>Band</span><input className="inp" id="ss-artist" name="artist" maxLength={80} placeholder="Ghost" /></label>
+          <label className="f"><span>Words</span><input className="inp" id="ss-words" name="words" maxLength={80} placeholder="longsleeve" /></label>
+          <label className="f"><span>Size</span><select className="inp" id="ss-size" name="size" defaultValue=""><option value="">Any size</option>{SIZES.filter((x) => x !== 'None').map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label className="f"><span>Price up to $</span><input className="inp" id="ss-max" name="max" inputMode="numeric" placeholder="Any" /></label>
+          <label className="f"><span>Look for</span><select className="inp" id="ss-kind" name="kind" defaultValue="drops"><option value="drops">Hero drops (to buy)</option><option value="wants">Fan wants (to grab)</option><option value="both">Both</option></select></label>
+          <div className="row" style={{ alignSelf: 'end' }}><SubmitButton className="btn sm" pendingText="Saving…">Save search</SubmitButton></div>
+        </form>
+      </section>
+
+      <section className="panel" id="calendar">
+        <h2>Calendar</h2>
+        <p className="dim" style={{ margin: 0 }}>Your shows in Google Calendar, Apple Calendar or Outlook, with the hand-offs and asks for each one. Subscribe once and it keeps itself up to date. The link is private; anyone with it can see your shows.</p>
+        {calUrl ? <>
+          <CopyField value={calUrl} label="Your calendar link" />
+          <div className="row">
+            <a className="btn sm" href={`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(calUrl.replace(/^https:/, 'webcal:'))}`} target="_blank" rel="noopener">Add to Google Calendar</a>
+            <a className="btn ghost sm" href={calUrl.replace(/^https:/, 'webcal:')}>Apple / Outlook</a>
+            <form action={resetCalendar}><SubmitButton className="btn ghost sm" pendingText="…">Make a new link</SubmitButton></form>
+          </div>
+        </> : <p className="faint" style={{ margin: 0 }}>Calendar links turn on after the latest database update.</p>}
+      </section>
+
+      <section className="panel" id="blocked">
+        <h2>Blocked{blocked?.length ? ` · ${blocked.length}` : ''}</h2>
+        <p className="dim" style={{ margin: 0 }}>People you block can’t message you, offer on your wants, claim your drops or ask you to grab, and their listings drop off your board. Block someone from their profile or a deal.</p>
+        {blocked?.length ? <div className="list">{(blocked as { blocked: string }[]).map((b) => (
+          <div key={b.blocked} className="li"><span>{bp.handles[b.blocked] ? <Link href={`/u/${bp.handles[b.blocked]}`}>{bp.names[b.blocked]}</Link> : 'Someone'}</span><form action={unblockUser.bind(null, b.blocked, '/me/settings#blocked')}><SubmitButton className="btn ghost sm" pendingText="…">Unblock</SubmitButton></form></div>))}</div>
+          : <p className="faint" style={{ margin: 0 }}>Nobody blocked.</p>}
       </section>
 
       <section className="panel" id="pitlog">

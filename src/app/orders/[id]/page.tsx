@@ -10,6 +10,12 @@ import { SubmitButton } from '@/components/SubmitButton';
 import { Thread } from '@/components/Thread';
 import { DealReviews, type Review } from '@/components/Reviews';
 import type { Order } from '@/lib/types';
+import { answerPhotoCheck, blockUser, enterHandoffCode, postPhotoCheck } from '@/app/actions/deals';
+import { PhotoPicker } from '@/components/PhotoPicker';
+import { TrustLine } from '@/components/Trust';
+import { trustFor } from '@/lib/trust';
+
+type Check = { id: string; photo_url: string; note: string; status: 'pending' | 'approved' | 'rejected'; answer_note: string; created_at: string };
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 const STEPS = ['Payment', 'Label', 'In transit', 'Delivered', 'Complete'];
@@ -32,6 +38,16 @@ export default async function OrderPage({ params, searchParams }: Props) {
     isSeller ? s.from('ship_from').select('*').eq('owner_id', user.id).maybeSingle() : Promise.resolve({ data: null }),
     s.from('order_events').select('type,created_at').eq('order_id', id).order('created_at'),
   ]);
+  const other = isBuyer ? o.seller_id : o.buyer_id;
+  const live = o.mode === 'direct' && ['awaiting_handoff', 'handed_off'].includes(o.status);
+  const [trust, codeRes, { data: checkRows }, { data: blockRow }] = await Promise.all([
+    trustFor([other]),
+    isBuyer && live ? s.rpc('my_handoff_code', { p_order: id }) : Promise.resolve({ data: null }),
+    o.mode === 'direct' ? s.from('photo_checks').select('id,photo_url,note,status,answer_note,created_at').eq('order_id', id).order('created_at', { ascending: false }).limit(20) : Promise.resolve({ data: null }),
+    s.from('blocks').select('blocked').eq('blocker', user.id).eq('blocked', other).maybeSingle(),
+  ]);
+  const code = (codeRes as { data: string | null }).data;
+  const checks = (checkRows ?? []) as Check[];
   const { data: revs } = o.status === 'released' && (isBuyer || isSeller) ? await s.from('reviews').select('id,reviewer_id,subject_id,rating,body,created_at').eq('order_id', id) : { data: null };
   const cfg = Object.fromEntries(((settings ?? []) as { key: string; value: number }[]).map((r) => [r.key, r.value]));
   const direct = o.mode === 'direct';
@@ -48,7 +64,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
         <label className="sr-only" htmlFor="reason">What went wrong</label>
         <textarea className="inp" id="reason" name="reason" maxLength={600} required placeholder={direct ? 'Paid but nothing arrived, stopped replying, wrong item…' : 'Wrong size, damaged, never arrived…'} />
         <div><SubmitButton className="btn danger sm" pendingText="Reporting…">{direct ? 'Report to the board admin' : 'Freeze payment and report'}</SubmitButton></div>
-      </form></details>
+      </form>
+      {!blockRow && <form action={blockUser.bind(null, other, path)} style={{ marginTop: 10 }}><SubmitButton className="btn ghost sm" pendingText="…">Block {names[other] ?? 'this person'}</SubmitButton></form>}</details>
   );
 
   return (
@@ -58,6 +75,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
       <div className="sheet">
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="row"><Stamp s={o.status} /><span className="mono faint">{isBuyer ? `You’re buying from ${names[o.seller_id]}` : `You’re selling to ${names[o.buyer_id]}`}</span>{direct && <span className="st planned">Beta · direct</span>}<Rep points={isBuyer ? rep[o.seller_id]?.hero ?? 0 : rep[o.buyer_id]?.fan ?? 0} /></div>
+          {(isBuyer || isSeller) && <TrustLine t={trust[other]} role={isBuyer ? 'hero' : 'fan'} />}
           <h1 style={{ fontSize: 'clamp(36px,6vw,64px)' }}>{o.title}</h1>
           {step >= 0 && <div className="stepbar" aria-hidden="true"><span className="mono dim">{o.status === 'released' ? 'Complete' : `Step ${Math.min(step + 1, 5)} of 5 · ${STEPS[Math.min(step, 4)]}`}</span><div className="bar"><i style={{ width: `${Math.min(100, (o.status === 'released' ? 5 : step) * 20 + 10)}%` }} /></div></div>}
           {dstep >= 0 && <>
@@ -81,6 +99,50 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 <tr className="total"><td>Total</td><td>{usd(o.total_cents)}</td></tr>
               </> : <tr className="total"><td>You receive</td><td>{usd(o.item_cents)}</td></tr>}
             </tbody></table>
+          </section>}
+
+          {/* ----- hand-off code ----- */}
+          {live && isBuyer && code && <section className="panel handoff" id="code">
+            <span className="mono faint">Your hand-off code</span>
+            <div className="code" aria-label={`Hand-off code ${code.split('').join(' ')}`}>{code}</div>
+            <p className="dim" style={{ margin: 0 }}>Show this to your hero only once the merch is in your hands. They type it in and the deal completes for both of you. Don’t share it in the thread or before you have the item.</p>
+          </section>}
+          {live && isSeller && <section className="panel handoff" id="code">
+            <h3>Handing it over in person?</h3>
+            <p className="dim" style={{ margin: 0 }}>Give the fan the merch, then ask for the 4-digit code on their deal screen. Entering it completes the deal for both of you, no waiting on them to confirm.</p>
+            <form action={enterHandoffCode.bind(null, id, path)} className="row" style={{ gap: 8 }}>
+              <label className="sr-only" htmlFor="code-in">Hand-off code</label>
+              <input className="inp code-in" id="code-in" name="code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" placeholder="0000" required />
+              <SubmitButton className="btn ok" pendingText="Checking…">Complete with code</SubmitButton>
+            </form>
+          </section>}
+
+          {/* ----- photo check ----- */}
+          {direct && (checks.length > 0 || (isSeller && o.status === 'awaiting_handoff')) && <section className="panel" id="photo-checks">
+            <h3>Photo check{checks.length ? ` · ${checks.length}` : ''}</h3>
+            {isSeller && o.status === 'awaiting_handoff' && <p className="dim" style={{ margin: 0 }}>At the table? Snap the item and its size tag before you pay. The fan approves it, or tells you it’s the wrong one.</p>}
+            {checks.map((c) => (
+              <div key={c.id} className="pcheck">
+                <a href={c.photo_url} target="_blank" rel="noopener"><img src={c.photo_url} alt="The item at the merch table" loading="lazy" /></a>
+                <div style={{ minWidth: 0, display: 'grid', gap: 6 }}>
+                  <div className="row" style={{ gap: 8 }}><span className={`st ${c.status === 'approved' ? 'released' : c.status === 'rejected' ? 'cancelled' : 'pending'}`}>{c.status === 'approved' ? 'Approved' : c.status === 'rejected' ? 'Not that one' : 'Waiting on the fan'}</span><span className="mono faint">{fmtWhen(c.created_at)}</span></div>
+                  {c.note && <div>{c.note}</div>}
+                  {c.answer_note && <div className="dim">Fan: “{c.answer_note}”</div>}
+                  {isBuyer && c.status === 'pending' && <form className="pcheck-answer" action={answerPhotoCheck.bind(null, id, c.id, true)}>
+                    <label className="sr-only" htmlFor={`an-${c.id}`}>Note to your hero</label>
+                    <input className="inp" id={`an-${c.id}`} name="note" maxLength={200} placeholder="Note (optional): the black one, not the grey" />
+                    <div className="row" style={{ gap: 8 }}>
+                      <SubmitButton className="btn ok sm" pendingText="…">Yes, that one</SubmitButton>
+                      <SubmitButton className="btn ghost sm" pendingText="…" formAction={answerPhotoCheck.bind(null, id, c.id, false)}>Not that one</SubmitButton>
+                    </div>
+                  </form>}
+                </div>
+              </div>))}
+            {isSeller && o.status === 'awaiting_handoff' && <form action={postPhotoCheck.bind(null, id)} style={{ display: 'grid', gap: 10 }}>
+              <PhotoPicker name="photo" max={1} hint="One clear photo of the item, with the size tag if you can." />
+              <label className="f"><span>Note (optional)</span><input className="inp" id="pc-note" name="note" maxLength={200} placeholder="Last L on the table, $45" /></label>
+              <div><SubmitButton className="btn sm" pendingText="Sending…">Send for approval</SubmitButton></div>
+            </form>}
           </section>}
 
           {/* ----- beta: arranged directly ----- */}

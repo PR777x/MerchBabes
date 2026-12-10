@@ -10,6 +10,12 @@ import { ReportForm } from '@/components/ReportForm';
 import { ArtistChip, ProfileBanner, RingAvatar } from '@/components/ProfileBits';
 import { ReviewList, type Review } from '@/components/Reviews';
 import { people } from '@/lib/people';
+import { trustFor } from '@/lib/trust';
+import { TrustLine } from '@/components/Trust';
+import { ShareButton } from '@/components/ShareButton';
+import { SubmitButton } from '@/components/SubmitButton';
+import { blockUser, unblockUser } from '@/app/actions/deals';
+import { env } from '@/lib/env';
 
 type Going = { can_grab: boolean; shows: { id: string; name: string; starts_on: string; ends_on: string | null; venue: string; city: string; status: string } | null };
 
@@ -45,7 +51,11 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
   const runs: Run[] = (done ?? []).map((o: any) => { const x = src.get(o.want_id ?? o.drop_id) ?? {}; return { id: o.id as string, title: o.title as string, show: x.show_name as string | null, date: (x.show_date ?? o.released_at?.slice(0, 10)) as string, city: x.city as string | null }; });
   const runDates = new Set(runs.map((r) => r.date));
   const reviews = (revs ?? []) as Review[];
-  const rp = await people(reviews.filter((x) => x.body).slice(0, 8).map((x) => x.reviewer_id));
+  const [rp, trust, { data: blockRow }] = await Promise.all([
+    people(reviews.filter((x) => x.body).slice(0, 8).map((x) => x.reviewer_id)),
+    trustFor([p.id]),
+    user && user.id !== p.id ? s.from('blocks').select('blocked').eq('blocker', user.id).eq('blocked', p.id).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
   const name = p.display_name || `@${p.handle}`;
   const me = user?.id === p.id;
   const hero = r?.hero_points ?? 0, fan = r?.fan_points ?? 0;
@@ -86,9 +96,13 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
           </div>
         </div>
         {!!badges.length && <ul className="badges" aria-label="Badges">{badges.map((b) => <li key={b.key} className={`bdg ${b.key}`} title={b.why}>{b.label}</li>)}</ul>}
+        <TrustLine t={trust[p.id]} />
         <div className="row">
           <span className="mono faint">Member since {new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}{fulfilled ? ` · ${fulfilled} want${fulfilled === 1 ? '' : 's'} fulfilled` : ''}</span>
-          {me && !owner && <Link className="btn ghost sm" href="/me/edit" style={{ marginLeft: 'auto' }}>Edit profile</Link>}
+          <span className="row" style={{ marginLeft: 'auto', gap: 8 }}>
+            {me && !owner && <Link className="btn ghost sm" href="/me/edit">Edit profile</Link>}
+            <ShareButton url={`${env.siteUrl}/u/${p.handle}`} title={`${name} on MerchBabes`} />
+          </span>
         </div>
       </section>
 
@@ -136,7 +150,11 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
         <Link key={d.id} className="li" href={`/drops/${d.id}`}><div><div className="t">{d.artist}</div><div className="s">{d.item} · {usd(d.price_cents)} · qty {d.qty}{d.city ? ` · ${d.city}` : ''} · {ago(d.created_at)}</div></div><Stamp s={d.availability} /></Link>))}</div>
         : <p className="dim" style={{ margin: 0 }}>No drops available.</p>}
 
-      {user && !me && <ReportForm kind="user" id={p.id} returnTo={`/u/${p.handle}`} />}
+      {user && !me && <div className="row" style={{ gap: 12, alignItems: 'start' }}>
+        <ReportForm kind="user" id={p.id} returnTo={`/u/${p.handle}`} />
+        {blockRow ? <form action={unblockUser.bind(null, p.id, `/u/${p.handle}`)}><SubmitButton className="btn ghost sm" pendingText="…">Unblock</SubmitButton></form>
+          : <form action={blockUser.bind(null, p.id, `/u/${p.handle}`)}><SubmitButton className="btn ghost sm" pendingText="…">Block @{p.handle}</SubmitButton></form>}
+      </div>}
     </div>
   );
 }

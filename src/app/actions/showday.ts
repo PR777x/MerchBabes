@@ -30,6 +30,18 @@ export async function removePrice(priceId: string, returnTo: string) {
   back(path, data ? 'Price removed.' : 'Only the person who added it can remove it.', data ? 'm' : 'e');
 }
 
+export async function reportStock(showId: string, returnTo: string, form: FormData) {
+  const path = safe(returnTo, `/shows/${showId}`);
+  const user = await requireUser(path);
+  const item = text(form.get('item'), 80), size = text(form.get('size'), 12), out = form.get('out') !== '0';
+  if (item.length < 2) back(path, 'Which item?');
+  const s = await db();
+  if (await overLimit(s, 'stock_reports', 'user_id', user.id, 40)) back(path, 'That’s a lot of reports in an hour. Try again later.');
+  const { error } = await s.from('stock_reports').insert({ show_id: showId, user_id: user.id, item, size, sold_out: out });
+  if (error) back(path, /stock_reports/.test(error.message) ? 'Sold-out reports turn on after the latest database update.' : friendly(error));
+  back(path, out ? `Marked sold out: ${item}${size ? ` · ${size}` : ''}` : `Marked back in stock: ${item}${size ? ` · ${size}` : ''}`, 'm');
+}
+
 /* ---------- Ask a hero ---------- */
 export async function askHero(showId: string, heroId: string, form: FormData) {
   const path = `/shows/${showId}/ask?hero=${heroId}`;

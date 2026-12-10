@@ -57,7 +57,7 @@ export async function postWant(form: FormData) {
   const [photo] = await newPhotos(s, user.id, form, '/wants/new', 1);
   const { data, error } = await s.from('wants').insert({ owner_id: user.id, ...w, photo_url: photo ?? null }).select('id').single();
   if (error) back('/wants/new', friendly(error));
-  await alertNewWant({ id: data.id, artist: w.artist, item: w.item, show_id: w.show_id, show_name: w.show_name, city: w.city }, user.id);
+  await alertNewWant({ id: data.id, artist: w.artist, item: w.item, size: w.size, max_cents: w.max_cents, show_id: w.show_id, show_name: w.show_name, city: w.city }, user.id);
   revalidatePath('/');
   redirect(`/wants/${data.id}?m=${encodeURIComponent('Your want is on the board.')}`);
 }
@@ -154,7 +154,7 @@ export async function postDrop(form: FormData) {
   const photos = await newPhotos(s, user.id, form, '/drops/new', 3);
   const { data, error } = await s.from('drops').insert({ hero_id: user.id, ...dr, photo_urls: photos }).select('id').single();
   if (error) back('/drops/new', friendly(error));
-  await alertNewDrop({ id: data.id, artist: dr.artist, item: dr.item, price: usd(dr.price_cents), show_name: dr.show_name, city: dr.city }, user.id);
+  await alertNewDrop({ id: data.id, artist: dr.artist, item: dr.item, price: usd(dr.price_cents), price_cents: dr.price_cents, sizes: dr.sizes, show_name: dr.show_name, city: dr.city }, user.id);
   revalidatePath('/');
   redirect(`/drops/${data.id}?m=${encodeURIComponent('Your drop is live.')}`);
 }
@@ -269,4 +269,40 @@ export async function saveWelcome(next: string, form: FormData) {
   if (bands.length) await s.from('follows').insert(bands.map((artist) => ({ user_id: user.id, artist })));
   const dest = next.startsWith('/') && !next.startsWith('//') ? next : '/';
   redirect(`${dest}${dest.includes('?') ? '&' : '?'}m=${encodeURIComponent(`Welcome, ${display}.`)}`);
+}
+
+// ---------- want rollover: keep a want alive after its show passes ----------
+const todayET = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+/** The next listed date for a band, preferring one near the fan (same city, then their home metro). */
+async function nextDateFor(s: Awaited<ReturnType<typeof db>>, artist: string, near: string[]) {
+  const key = artist.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`);
+  const { data } = await s.from('shows').select('id,name,starts_on,venue,city').eq('status', 'listed').like('lineup_key', `%|${key}|%`).gte('starts_on', todayET()).order('starts_on').limit(60);
+  const list = (data ?? []) as { id: string; name: string; starts_on: string; venue: string; city: string }[];
+  const city = (c: string) => c.split(',')[0].trim().toLowerCase();
+  for (const n of near.filter(Boolean).map(city)) { const hit = list.find((x) => city(x.city) === n); if (hit) return hit; }
+  return list[0] ?? null;
+}
+
+export async function rolloverWant(wantId: string, mode: 'next' | 'any') {
+  const path = `/wants/${wantId}`;
+  const user = await requireUser(path);
+  const s = await db();
+  const { data: w } = await s.from('wants').select('id,owner_id,status,artist,item,size,max_cents,city').eq('id', wantId).maybeSingle();
+  if (!w || w.owner_id !== user.id) back(path, 'Only the fan who posted this can move it.');
+  if (w.status !== 'open' && w.status !== 'cancelled') back(path, 'This want can’t be moved now.');
+  let patch: Record<string, unknown>;
+  if (mode === 'next') {
+    const { data: me } = await s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle();
+    const sh = await nextDateFor(s, w.artist, [w.city, (me as { home_metro?: string } | null)?.home_metro ?? '']);
+    if (!sh) back(path, `No upcoming ${w.artist} dates are listed yet. Try “Any show on this tour” instead.`);
+    patch = { show_id: sh.id, show_name: sh.name, show_date: sh.starts_on, venue: sh.venue, city: sh.city, status: 'open' };
+  } else {
+    patch = { show_id: null, show_name: '', show_date: null, venue: '', status: 'open' };
+  }
+  const { error } = await s.from('wants').update(patch).eq('id', wantId);
+  if (error) back(path, friendly(error));
+  await alertNewWant({ id: w.id, artist: w.artist, item: w.item, size: w.size, max_cents: w.max_cents, show_id: (patch.show_id as string | null) ?? null, show_name: String(patch.show_name ?? ''), city: String(patch.city ?? w.city ?? '') }, user.id);
+  revalidatePath('/');
+  back(path, mode === 'next' ? `Moved to ${patch.show_name} on ${patch.show_date}. Heroes going there were alerted.` : 'Now open for any show on the tour. Heroes at any date can offer.', 'm');
 }

@@ -10,6 +10,9 @@ import { Banner, Who } from '@/components/ui';
 import { PriceBoard, type Price } from '@/components/PriceBoard';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { SubmitButton } from '@/components/SubmitButton';
+import { ShoppingList, type ListItem } from '@/components/ShoppingList';
+import { enterHandoffCode } from '@/app/actions/deals';
+import { soldOut, type Stock } from '@/components/PriceBoard';
 
 export const metadata = { title: 'Show night · MerchBabes' };
 
@@ -35,11 +38,12 @@ export default async function Tonight({ searchParams }: { searchParams: Promise<
   );
 
   const showIds = tonight.map((g) => g.shows!.id);
-  const [{ data: tied }, { data: asks }, { data: prices }, { data: myOrders }] = await Promise.all([
+  const [{ data: tied }, { data: asks }, { data: prices }, { data: myOrders }, { data: stock }] = await Promise.all([
     s.from('wants').select('id,owner_id,artist,item,size,max_cents,show_id').in('show_id', showIds).eq('status', 'open').neq('owner_id', user.id).limit(100),
     s.from('hero_requests').select('id,show_id,fan_id,item,size,max_cents,note').in('show_id', showIds).eq('hero_id', user.id).eq('status', 'open'),
     s.from('merch_prices').select('id,show_id,user_id,item,price_cents,note,created_at').in('show_id', showIds).order('created_at', { ascending: false }).limit(200),
-    s.from('orders').select('id,title,buyer_id,want_id,drop_id,status,mode,size').eq('seller_id', user.id).eq('status', 'awaiting_handoff').limit(50),
+    s.from('orders').select('id,title,buyer_id,want_id,drop_id,status,mode,size,item_cents').eq('seller_id', user.id).eq('status', 'awaiting_handoff').limit(50),
+    s.from('stock_reports').select('show_id,item,size,sold_out,created_at').in('show_id', showIds).order('created_at', { ascending: false }).limit(300),
   ]);
   // Your deals for tonight: direct deals whose want or drop is tied to tonight's show.
   const wIds = (myOrders ?? []).map((o: any) => o.want_id).filter(Boolean), dIds = (myOrders ?? []).map((o: any) => o.drop_id).filter(Boolean);
@@ -51,6 +55,16 @@ export default async function Tonight({ searchParams }: { searchParams: Promise<
   const runs = (myOrders ?? []).filter((o: any) => { const x = src.get(o.want_id ?? o.drop_id); return x && (showIds.includes(x.show_id) || x.show_date === t); });
   const { names, handles } = await people([...(tied ?? []).map((w: any) => w.owner_id), ...(asks ?? []).map((a: any) => a.fan_id), ...runs.map((o: any) => o.buyer_id), ...(prices ?? []).map((p: any) => p.user_id)]);
   const P = { names, handles };
+  // Shopping list: tonight's deals merged by item and size.
+  const merged = new Map<string, ListItem>();
+  for (const o of runs as any[]) {
+    const size = o.size && o.size !== 'None' ? o.size : '';
+    const k = `${o.title.trim().toLowerCase()}|${size}`;
+    const e: ListItem = merged.get(k) ?? { key: k, label: o.title, size, qty: 0, cents: 0, who: [] };
+    e.qty += 1; e.cents += o.item_cents ?? 0; e.who.push(names[o.buyer_id] ?? 'a fan');
+    merged.set(k, e);
+  }
+  const shopping = [...merged.values()].sort((a, b) => b.qty - a.qty || a.label.localeCompare(b.label));
 
   return (
     <div className="wrap page" style={{ maxWidth: 820 }}>
@@ -64,12 +78,26 @@ export default async function Tonight({ searchParams }: { searchParams: Promise<
             <div><h1 style={{ fontSize: 'clamp(40px,8vw,72px)' }}>{e!.name}</h1>
               <div className="dim">{e!.venue} · {e!.city}{e!.doors ? ` · ${timeLabel(e!)}` : ''} · <Link href={`/shows/${id}`} style={{ color: 'var(--ember)' }}>Full show page</Link></div></div>
 
+            {!!shopping.length && <section className="panel" id="shopping">
+              <h2>Shopping list · {shopping.reduce((a, i) => a + i.qty, 0)}</h2>
+              <p className="dim" style={{ margin: 0 }}>Everything you agreed to grab tonight, merged by item and size. Tick things off in line.</p>
+              {(() => { const g = soldOut(((stock ?? []) as (Stock & { show_id: string })[]).filter((x) => showIds.includes(x.show_id))); const hit = shopping.filter((i) => [...g.values()].some((v) => i.label.toLowerCase().includes(v.item.toLowerCase()) && (v.sizes.includes('') || v.sizes.includes(i.size)))); return hit.length ? <div className="scam" role="note"><b>Heads up:</b> someone reported {hit.map((i) => `${i.label}${i.size ? ` (${i.size})` : ''}`).join(', ')} sold out. Check the price board and message those fans.</div> : null; })()}
+              <ShoppingList items={shopping} storeKey={`mb-shop-${t}`} />
+            </section>}
+
             {!!runs.length && <section className="panel">
               <h2>Hand these off · {runs.length}</h2>
-              <p className="dim" style={{ margin: 0 }}>Your deals for tonight. Tap once it’s in their hands or in the mail, and they’ll get an alert to confirm.</p>
+              <p className="dim" style={{ margin: 0 }}>Hand it over, then type the fan’s 4-digit code from their deal screen to finish the deal on the spot. No code? Tap “Handed it over” and they confirm later.</p>
               <div className="list">{runs.map((o: any) => (
-                <div key={o.id} className="li"><div style={{ minWidth: 0 }}><div className="t">{o.title}{o.size && o.size !== 'None' ? ` · ${o.size}` : ''}</div><div className="s">For <Who id={o.buyer_id} p={P} /> · <Link href={`/orders/${o.id}`}>deal thread</Link></div></div>
-                  <form action={directHandedOff.bind(null, o.id)}><SubmitButton className="btn ok sm" pendingText="…">Handed it over</SubmitButton></form></div>))}</div>
+                <div key={o.id} className="li" style={{ flexWrap: 'wrap' }}><div style={{ minWidth: 0 }}><div className="t">{o.title}{o.size && o.size !== 'None' ? ` · ${o.size}` : ''}</div><div className="s">For <Who id={o.buyer_id} p={P} /> · <Link href={`/orders/${o.id}`}>deal thread</Link></div></div>
+                  <div className="row" style={{ gap: 6 }}>
+                    <form action={enterHandoffCode.bind(null, o.id, path)} className="row" style={{ gap: 6 }}>
+                      <label className="sr-only" htmlFor={`c-${o.id}`}>Hand-off code</label>
+                      <input className="inp code-in" id={`c-${o.id}`} name="code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" placeholder="0000" required style={{ width: '6em', fontSize: 18 }} />
+                      <SubmitButton className="btn ok sm" pendingText="…">Done</SubmitButton>
+                    </form>
+                    <form action={directHandedOff.bind(null, o.id)}><SubmitButton className="btn ghost sm" pendingText="…">Handed it over</SubmitButton></form>
+                  </div></div>))}</div>
             </section>}
 
             {!!myAsks.length && <section className="panel">
@@ -86,7 +114,7 @@ export default async function Tonight({ searchParams }: { searchParams: Promise<
                 : <p className="dim" style={{ margin: 0 }}>Nobody’s posted a want for this show yet.{!can_grab ? ' Tick “I can grab merch” on the show page so fans can ask you.' : ''}</p>}
             </section>
 
-            <PriceBoard showId={id} prices={((prices ?? []) as (Price & { show_id: string })[]).filter((p) => p.show_id === id)} userId={user.id} canAdd returnTo={path} names={names} />
+            <PriceBoard showId={id} prices={((prices ?? []) as (Price & { show_id: string })[]).filter((p) => p.show_id === id)} stock={((stock ?? []) as (Stock & { show_id: string })[]).filter((x) => x.show_id === id)} userId={user.id} canAdd returnTo={path} names={names} />
 
             <section className="panel">
               <h2>Booth photos</h2>

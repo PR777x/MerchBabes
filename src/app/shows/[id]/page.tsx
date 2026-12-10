@@ -17,8 +17,10 @@ import { WantCard, DropCard } from '@/components/ListingCards';
 import { FollowButton, followedSet } from '@/components/FollowButton';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { ShareButton } from '@/components/ShareButton';
+import { TrustLine } from '@/components/Trust';
+import { trustFor } from '@/lib/trust';
 import { ReportForm } from '@/components/ReportForm';
-import { PriceBoard, type Price } from '@/components/PriceBoard';
+import { PriceBoard, type Price, type Stock } from '@/components/PriceBoard';
 import { SubmitButton } from '@/components/SubmitButton';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -55,13 +57,17 @@ export default async function ShowPage({ params, searchParams }: Props) {
     .is('show_id', null).eq('status', 'open').eq('show_date', e.starts_on)
     .or(e.lineup.slice(0, 8).map((a) => `artist.ilike."${a.replace(/["\\%_*]/g, '')}"`).join(',')).limit(24)).data ?? [] : [];
   const allWants = [...(wants ?? []), ...loose.filter((x: { id: string }) => !(wants ?? []).some((w: { id: string }) => w.id === x.id))];
-  const { data: priceRows } = await s.from('merch_prices').select('id,user_id,item,price_cents,note,created_at').eq('show_id', id).order('created_at', { ascending: false }).limit(200);
+  const [{ data: priceRows }, { data: stockRows }] = await Promise.all([
+    s.from('merch_prices').select('id,user_id,item,price_cents,note,created_at').eq('show_id', id).order('created_at', { ascending: false }).limit(200),
+    s.from('stock_reports').select('item,size,sold_out,created_at').eq('show_id', id).order('created_at', { ascending: false }).limit(300),
+  ]);
   const prices = (priceRows ?? []) as Price[];
   const goers = (goingRows ?? []) as { user_id: string; can_grab: boolean }[];
   const booth = (photos ?? []) as { id: string; user_id: string; url: string }[];
   const { names, handles, profiles } = await people([e.created_by, ...goers.map((g) => g.user_id), ...booth.map((b) => b.user_id), ...prices.map((p) => p.user_id)]);
   const mine = goers.find((g) => g.user_id === user?.id);
   const heroes = goers.filter((g) => g.can_grab);
+  const trust = await trustFor(heroes.map((g) => g.user_id));
   const past = isPast(e), live = e.status === 'listed' && !past, owner = user?.id === e.created_by;
   const artists = e.lineup.length ? e.lineup : [];
   const followed = await followedSet(s, user?.id, artists);
@@ -111,11 +117,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
       {user && <section style={{ display: 'grid', gap: 10 }}>
         <h2>Heroes who can grab · {heroes.length}</h2>
         {heroes.length ? <div className="list">{heroes.map((g) => (
-          <div key={g.user_id} className="li"><Who id={g.user_id} p={{ names, handles }} />{g.user_id !== user?.id && live && <Link className="btn ghost sm" href={`/shows/${id}/ask?hero=${g.user_id}`}>Ask them to grab</Link>}</div>))}</div>
+          <div key={g.user_id} className="li"><div style={{ minWidth: 0, display: 'grid', gap: 3 }}><Who id={g.user_id} p={{ names, handles }} /><TrustLine t={trust[g.user_id]} /></div>{g.user_id !== user?.id && live && <Link className="btn ghost sm" href={`/shows/${id}/ask?hero=${g.user_id}`}>Ask them to grab</Link>}</div>))}</div>
           : <p className="dim" style={{ margin: 0 }}>Nobody has offered to grab merch at this show yet.{live ? ' Going? Tap “Going, and I can grab merch” above.' : ''}</p>}
       </section>}
 
-      <PriceBoard showId={id} prices={prices} userId={user?.id} canAdd={!!user && e.status !== 'removed'} returnTo={`${path}#prices`} names={names} />
+      <PriceBoard showId={id} prices={prices} stock={(stockRows ?? []) as Stock[]} userId={user?.id} canAdd={!!user && e.status !== 'removed'} returnTo={`${path}#prices`} names={names} />
 
       <VenuePanel venue={e.venue} address={e.address} city={e.city} homeMetro={(me as { home_metro?: string } | null)?.home_metro ?? null} signedIn={!!user} />
 

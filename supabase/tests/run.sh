@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -243,3 +243,52 @@ svc "select record_hit('/shows','$(printf 'a%.0s' {1..64})',false); select recor
 t "traffic counts views and visitors" '^2\|2\|1$' "$(svc "select (select views from traffic where path='/shows')||'|'||(select count(*) from traffic_visitors)||'|'||(select count(*) from traffic_visitors where signed_in)")"
 t "traffic is admin-only" 'permission denied' "$(as $A "select count(*) from traffic")"
 t "browser can't record hits directly" 'permission denied' "$(anon "select record_hit('/x','$(printf 'c%.0s' {1..64})',false)")"
+# ---- 0013: hand-off codes, photo checks, trust, blocks, sold-out, saved searches, calendar ----
+svc "update app_settings set value=0 where key='payments_enabled'" >/dev/null
+W7=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Ghost','Tee') returning id")
+O7=$(as $X "insert into offers(want_id,hero_id,price_cents) values ('$W7','$X',4000) returning id")
+D7=$(as $A "select accept_offer('$O7')")
+t "hero can't read the hand-off code" 'Order not found' "$(as $X "select my_handoff_code('$D7')")"
+t "code table is closed to the browser" 'permission denied' "$(as $A "select count(*) from handoff_codes")"
+t "no code until the fan opens the deal" '^no_code$' "$(as $X "select handoff_with_code('$D7','0000')")"
+C7=$(as $A "select my_handoff_code('$D7')"); t "fan gets a 4-digit code" '^[0-9]{4}$' "$C7"
+t "same code every time" "^$C7\$" "$(as $A "select my_handoff_code('$D7')")"
+t "fan can't enter the code" 'Only the hero' "$(as $A "select handoff_with_code('$D7','$C7')")"
+WRONG=$(printf '%04d' $(( (10#$C7 + 1) % 10000 )))
+t "wrong code is refused" '^wrong$' "$(as $X "select handoff_with_code('$D7','$WRONG')")"
+t "photo check by the hero" '^1$' "$(as $X "with i as (insert into photo_checks(order_id,author_id,photo_url,note) values ('$D7','$X','https://x.test/p.jpg','L tag') returning 1) select count(*) from i")"
+t "fan can't post a photo check" 'row-level security' "$(as $A "insert into photo_checks(order_id,author_id,photo_url) values ('$D7','$A','https://x.test/p.jpg')")"
+t "outsiders can't see photo checks" '^0$' "$(as $H "select count(*) from photo_checks where order_id='$D7'")"
+PC=$(svc "select id from photo_checks where order_id='$D7'")
+t "hero can't approve own photo" 'Only the fan' "$(as $X "select answer_photo_check('$PC',true)")"
+t "fan approves the photo" '^[0-9a-f-]{36}$' "$(as $A "select answer_photo_check('$PC',true,'perfect')")"
+t "can't answer twice" 'already answered' "$(as $A "select answer_photo_check('$PC',false)")"
+t "right code completes the deal" '^ok$' "$(as $X "select handoff_with_code('$D7','$C7')")"
+t "deal released, want fulfilled" 'released\|fulfilled' "$(svc "select o.status||'|'||w.status from orders o, wants w where o.id='$D7' and w.id='$W7'")"
+t "no code once the deal is done" '^$' "$(as $A "select my_handoff_code('$D7')")"
+W8=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Ghost','Pin') returning id")
+O8=$(as $X "insert into offers(want_id,hero_id,price_cents) values ('$W8','$X',1500) returning id")
+D8=$(as $A "select accept_offer('$O8')"); as $A "select my_handoff_code('$D8')" >/dev/null
+for i in 1 2 3 4; do as $X "select handoff_with_code('$D8','zzzz')" >/dev/null; done
+t "fifth wrong try locks the code" '^locked$' "$(as $X "select handoff_with_code('$D8','zzzz')")"
+t "locked even with the right code" '^locked$' "$(as $X "select handoff_with_code('$D8','$(svc "select code from handoff_codes where order_id='$D8'")')")"
+t "trust line counts deals and hero misses" "^2\|2\|1\|" "$(anon "select deals||'|'||hero_deals||'|'||hero_misses||'|' from trust_stats(array['$X']::uuid[])")"
+t "the fan isn't charged a hero miss" '^0$' "$(anon "select hero_misses from trust_stats(array['$A']::uuid[])")"
+t "block someone" '^1$' "$(as $A "with i as (insert into blocks(blocker,blocked) values ('$A','$H') returning 1) select count(*) from i")"
+t "can't block on someone's behalf" 'row-level security' "$(as $H "insert into blocks(blocker,blocked) values ('$X','$A')")"
+t "blocks are private" '^0$' "$(as $H "select count(*) from blocks")"
+W9=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Ghost','Hat') returning id")
+t "blocked person can't offer" 'can’t contact' "$(as $H "insert into offers(want_id,hero_id,price_cents) values ('$W9','$H',2000)")"
+t "blocked person can't message your thread" 'row-level security' "$(as $H "insert into messages(thread_kind,thread_id,author_id,body) values ('want','$W9','$H','hi')")"
+t "others still can" '^[0-9a-f-]{36}$' "$(as $X "insert into offers(want_id,hero_id,price_cents) values ('$W9','$X',2000) returning id")"
+as $A "delete from blocks where blocked='$H'" >/dev/null
+t "unblock lets them offer again" '^[0-9a-f-]{36}$' "$(as $H "insert into offers(want_id,hero_id,price_cents) values ('$W9','$H',2100) returning id")"
+t "anyone signed in reports sold out" '^1$' "$(as $H "with i as (insert into stock_reports(show_id,user_id,item,size) values ('$S2','$H','Tour tee','XL') returning 1) select count(*) from i")"
+t "sold-out reports are public" '^1$' "$(anon "select count(*) from stock_reports where show_id='$S2'")"
+t "can't report as someone else" 'row-level security' "$(as $A "insert into stock_reports(show_id,user_id,item) values ('$S2','$H','Tee')")"
+t "save a search" '^1$' "$(as $A "with i as (insert into saved_searches(user_id,artist,size,max_cents) values ('$A','Ghost','L',6000) returning 1) select count(*) from i")"
+t "saved searches are private" '^0$' "$(as $H "select count(*) from saved_searches")"
+t "empty search refused" 'check constraint' "$(as $A "insert into saved_searches(user_id) values ('$A')")"
+svc "insert into saved_searches(user_id,words) select '$A','x'||g from generate_series(1,19) g" >/dev/null
+t "20 saved searches max" 'row-level security' "$(as $A "insert into saved_searches(user_id,words) values ('$A','one more')")"
+t "calendar tokens are server-only" 'permission denied' "$(as $A "select count(*) from cal_tokens")"

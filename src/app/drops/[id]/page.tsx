@@ -14,6 +14,8 @@ import { Thread } from '@/components/Thread';
 import { ReportForm } from '@/components/ReportForm';
 import { Gallery } from '@/components/Gallery';
 import { ShareButton } from '@/components/ShareButton';
+import { TrustLine } from '@/components/Trust';
+import { trustFor } from '@/lib/trust';
 import { FollowButton, followedSet } from '@/components/FollowButton';
 import { BetaNote } from '@/components/BetaNote';
 
@@ -44,7 +46,7 @@ export default async function DropPage({ params, searchParams }: Props) {
   ]);
   const claims = (claimRows ?? []) as Claim[];
   const orders = (orderRows ?? []) as { id: string; status: string; buyer_id: string; claim_id: string; size: string; item_cents: number }[];
-  const p = await people([d.hero_id, ...claims.map((c) => c.fan_id), ...orders.map((o) => o.buyer_id)]);
+  const [p, trust] = await Promise.all([people([d.hero_id, ...claims.map((c) => c.fan_id), ...orders.map((o) => o.buyer_id)]), trustFor([d.hero_id, ...claims.map((c) => c.fan_id)])]);
   const remaining = (left as number | null) ?? 0;
   const mine = user?.id === d.hero_id;
   const myClaim = claims.find((c) => c.fan_id === user?.id && ['pending', 'accepted'].includes(c.status));
@@ -66,6 +68,7 @@ export default async function DropPage({ params, searchParams }: Props) {
       <div className="sheet">
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="row"><Stamp s={remaining > 0 && d.status === 'available' ? 'available' : d.status === 'closed' ? 'closed' : 'claimed'} /><Stamp s={d.availability} /><span className="mono faint">Listed {ago(d.created_at)} by <Who id={d.hero_id} p={p} /></span><Rep points={p.rep[d.hero_id]?.hero ?? 0} /></div>
+          {!mine && <TrustLine t={trust[d.hero_id]} />}
           <h1>{d.artist}</h1>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{d.item}</div>
           <div className="stub"><div><div className="mono">{d.accept_offers ? 'Asking · offers OK' : 'Price'}</div><div className="big">{usd(d.price_cents)}</div></div><div style={{ textAlign: 'right' }}><div className="mono">Left</div><div className="big">{remaining} / {d.qty}</div></div></div>
@@ -75,7 +78,7 @@ export default async function DropPage({ params, searchParams }: Props) {
             : mine ? <>
                 <h3>Claims · {pending.length}</h3>
                 {pending.length ? <div className="list">{pending.map((c) => (
-                  <div key={c.id} className="li"><div><div style={{ fontWeight: 600 }}><Who id={c.fan_id} p={p} /> <Rep points={p.rep[c.fan_id]?.fan ?? 0} /></div><div className="s">{usd(c.price_cents)}{c.price_cents < d.price_cents ? ' (offer)' : ''}{c.size ? ` · size ${c.size}` : ''}{c.note ? ` · ${c.note}` : ''} · {ago(c.created_at)}</div></div>
+                  <div key={c.id} className="li"><div style={{ minWidth: 0, display: 'grid', gap: 3 }}><div style={{ fontWeight: 600 }}><Who id={c.fan_id} p={p} /> <Rep points={p.rep[c.fan_id]?.fan ?? 0} /></div><div className="s">{usd(c.price_cents)}{c.price_cents < d.price_cents ? ' (offer)' : ''}{c.size ? ` · size ${c.size}` : ''}{c.note ? ` · ${c.note}` : ''} · {ago(c.created_at)}</div><TrustLine t={trust[c.fan_id]} role="fan" /></div>
                     <div className="row">
                       <form action={acceptClaim.bind(null, id, c.id)}><SubmitButton className="btn sm" pendingText="Reserving…">Accept</SubmitButton></form>
                       <form action={setClaimStatus.bind(null, id, c.id, 'declined')}><SubmitButton className="btn ghost sm" pendingText="…">Decline</SubmitButton></form>

@@ -54,3 +54,10 @@ export async function setDigest(on: boolean) {
   const { error } = await (await db()).from('profiles').update({ email_digest: on }).eq('id', user.id);
   back('/me/settings#email', error ? 'That didn’t save. Try again.' : on ? 'Morning email is on.' : 'Morning email is off.', error ? 'e' : 'm');
 }
+
+export async function resetCalendar() {
+  const user = await requireUser('/me/settings#calendar');
+  const { calToken } = await import('@/lib/cal');
+  const t = await calToken(user.id, true);
+  back('/me/settings#calendar', t ? 'New calendar link made. The old one stops working; re-add the new one in your calendar app.' : 'Calendar links turn on after the latest database update.', t ? 'm' : 'e');
+}

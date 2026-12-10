@@ -1,6 +1,7 @@
 import 'server-only';
 import { admin } from '@/lib/supabase/admin';
 import { pushTo } from '@/lib/push';
+import { matches, type Listing, type Saved } from '@/lib/searches';
 
 type Note = { title: string; body: string; link: string };
 const likeExact = (s: string) => s.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -15,6 +16,16 @@ async function send(to: Map<string, Note>, actorId: string) {
   const byText = new Map<string, { n: Note; ids: string[] }>();
   for (const [id, n] of to) { const k = n.title + n.link; byText.set(k, { n, ids: [...(byText.get(k)?.ids ?? []), id] }); }
   for (const { n, ids } of byText.values()) await pushTo(ids, { title: n.title, body: n.body, link: n.link });
+}
+
+/** Saved searches that match a new listing. Most specific reason, so it overrides follower notices. */
+async function savedMatches(l: Listing, to: Map<string, Note>, link: string) {
+  const { data, error } = await admin().from('saved_searches').select('id,user_id,artist,words,size,max_cents,kind').in('kind', [l.kind, 'both']).limit(5000);
+  if (error) return; // before SQL 0013
+  for (const sv of (data ?? []) as Saved[]) {
+    if (!matches(sv, l)) continue;
+    to.set(sv.user_id, { title: `Saved search match: ${l.artist} — ${l.item}`, body: l.kind === 'drops' ? `A hero just posted it${l.cents ? ` for $${(l.cents / 100).toFixed(2).replace(/\.00$/, '')}` : ''}${l.city ? ` · ${l.city}` : ''}. Claim it before it’s gone.` : `A fan wants it${l.show_name ? ` from ${l.show_name}` : ''}${l.city ? ` in ${l.city}` : ''}. Going? Offer to grab it.`, link });
+  }
 }
 
 async function followersOf(artists: string[]) {
@@ -37,7 +48,7 @@ export async function alertFollowers(artists: string[], actorId: string, n: Note
 }
 
 /** New want: followers of the band, heroes holding drops for the band, and heroes going to its show. */
-export async function alertNewWant(w: { id: string; artist: string; item: string; show_id?: string | null; show_name: string; city: string }, actorId: string) {
+export async function alertNewWant(w: { id: string; artist: string; item: string; size?: string; max_cents?: number | null; show_id?: string | null; show_name: string; city: string }, actorId: string) {
   try {
     const svc = admin(), link = `/wants/${w.id}`, to = new Map<string, Note>();
     const where = `${w.show_name ? ` from ${w.show_name}` : ''}${w.city ? ` in ${w.city}` : ''}`;
@@ -48,18 +59,20 @@ export async function alertNewWant(w: { id: string; artist: string; item: string
       const { data: goers } = await svc.from('show_going').select('user_id').eq('show_id', w.show_id).eq('can_grab', true).limit(500);
       for (const g of goers ?? []) to.set(g.user_id, { title: `Wanted at ${w.show_name || 'your show'}: ${w.artist} — ${w.item}`, body: 'You said you can grab merch at this show. Offer to grab it before doors.', link });
     }
+    await savedMatches({ kind: 'wants', artist: w.artist, item: w.item, show_name: w.show_name, city: w.city, sizes: w.size ? [w.size] : [], cents: w.max_cents ?? null }, to, link);
     await send(to, actorId);
   } catch (e) { console.error('alertNewWant failed', e); }
 }
 
 /** New drop: followers of the band, and fans with an open want for the band. */
-export async function alertNewDrop(d: { id: string; artist: string; item: string; price: string; show_name: string; city: string }, actorId: string) {
+export async function alertNewDrop(d: { id: string; artist: string; item: string; price: string; price_cents?: number; sizes?: string[]; show_name: string; city: string }, actorId: string) {
   try {
     const svc = admin(), link = `/drops/${d.id}`, to = new Map<string, Note>();
     const where = `${d.show_name ? ` · ${d.show_name}` : ''}${d.city ? ` · ${d.city}` : ''}`;
     for (const u of await followersOf([d.artist])) to.set(u, { title: `New drop: ${d.artist} — ${d.item}`, body: `${d.price}${where}. Claim it before it’s gone.`, link });
     const { data: wanters } = await svc.from('wants').select('owner_id,item').eq('status', 'open').ilike('artist', likeExact(d.artist)).limit(300);
     for (const w of wanters ?? []) to.set(w.owner_id, { title: `A ${d.artist} drop just went up`, body: `${d.item} at ${d.price}${where}. You’re looking for ${w.item}; check if it matches.`, link });
+    await savedMatches({ kind: 'drops', artist: d.artist, item: d.item, show_name: d.show_name, city: d.city, sizes: d.sizes ?? [], cents: d.price_cents ?? null }, to, link);
     await send(to, actorId);
   } catch (e) { console.error('alertNewDrop failed', e); }
 }

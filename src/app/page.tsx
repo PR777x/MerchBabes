@@ -6,6 +6,8 @@ import { allOf, cleanSearch, liveDateFilter, searchFilter } from '@/lib/board';
 import { Banner, SIZES } from '@/components/ui';
 import { WantCard, DropCard } from '@/components/ListingCards';
 import { DateStub } from '@/components/DateStub';
+import { saveSearch } from '@/app/actions/searches';
+import { SubmitButton } from '@/components/SubmitButton';
 import { todayISO, dateRange, type Show } from '@/lib/shows';
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -26,7 +28,13 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
   const filtersOn = !!(size || maxDollars || avail || city || near || sort !== 'new');
 
   const [s, user] = await Promise.all([db(), currentUser()]);
-  const { data: me } = user ? await s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle() : { data: null };
+  const [{ data: me }, { data: blockRows }] = user ? await Promise.all([
+    s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle(),
+    s.from('blocks').select('blocked').eq('blocker', user.id).limit(200),
+  ]) : [{ data: null }, { data: null }];
+  // People you've blocked drop off your board.
+  const hidden = ((blockRows ?? []) as { blocked: string }[]).map((b) => b.blocked);
+  const notIn = hidden.length ? `(${hidden.join(',')})` : null;
   const home = geo((me as { home_metro?: string } | null)?.home_metro);
   // Distance filter: every known city within range, matched on its name ("Camden" matches "Camden, NJ").
   const nearOr = near && home ? CITIES.filter((c) => miles(home, c) <= +near).map((c) => `city.ilike.${c.n.split(',')[0].replace(/[*%_]/g, '')}*`).join(',') : '';
@@ -38,6 +46,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
     let qb = s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at')
       .eq('status', 'open').or(liveDateFilter(search, nearOr));
     if (size) qb = qb.eq('size', size);
+    if (notIn) qb = qb.not('owner_id', 'in', notIn);
     if (maxDollars) qb = qb.lte('max_cents', maxDollars * 100);
     if (city) qb = qb.ilike('city', `%${city}%`);
     list = (await applySort(qb, sort, priceCol).limit(n)).data ?? [];
@@ -46,6 +55,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
       .eq('status', 'available');
     if (search || nearOr) qb = qb.or(allOf(search, nearOr));
     if (size) qb = qb.contains('sizes', [size]);
+    if (notIn) qb = qb.not('hero_id', 'in', notIn);
     if (avail) qb = qb.eq('availability', avail);
     if (maxDollars) qb = qb.lte('price_cents', maxDollars * 100);
     if (city) qb = qb.ilike('city', `%${city}%`);
@@ -128,6 +138,14 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
             <div className="row" style={{ alignSelf: 'end' }}><button className="btn sm" type="submit">Apply</button>{filtersOn && <Link className="btn ghost sm" href={`/?tab=${tab}${q ? `&q=${encodeURIComponent(q)}` : ''}`}>Clear</Link>}</div>
           </form>
         </details>
+
+        {user && (q || size || maxDollars) && <form action={saveSearch} className="savesearch">
+          <input type="hidden" name="words" value={q} /><input type="hidden" name="size" value={size} />
+          {maxDollars && <input type="hidden" name="max" value={maxDollars} />}<input type="hidden" name="kind" value={tab} />
+          <input type="hidden" name="back" value={href({})} />
+          <span className="dim">Want a heads-up when new {tab === 'drops' ? 'drops' : 'wants'} like this go up?</span>
+          <SubmitButton className="btn ghost sm" pendingText="Saving…">Save this search</SubmitButton>
+        </form>}
 
         {!!(bandHits?.length || showHits?.length) && <div className="hits">
           {!!bandHits?.length && <div className="row" style={{ gap: 6 }}><span className="mono faint" style={{ fontSize: 11 }}>Bands</span>{(bandHits as { name: string; upcoming_count: number }[]).map((b) => <Link key={b.name} className="chip" href={bandHref(b.name)}>{b.name}{b.upcoming_count ? <b>{b.upcoming_count} dates</b> : null}</Link>)}</div>}

@@ -8,6 +8,7 @@ import { usd, fmtDate } from '@/lib/format';
 import { Banner, Stamp, initials } from '@/components/ui';
 import { DateStub } from '@/components/DateStub';
 import { FollowButton, followedSet } from '@/components/FollowButton';
+import { buildCatalog } from '@/lib/catalog';
 
 type Props = { params: Promise<{ artist: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -39,6 +40,16 @@ export default async function Band({ params, searchParams }: Props) {
     s.from('drops').select('id,artist,item,price_cents,qty,city,show_date,availability').eq('status', 'available').ilike('artist', `%${name}%`).order('created_at', { ascending: false }).limit(40),
     s.from('shows').select(`${SHOW_COLS},ticket_url,status_note,source`).in('status', ['listed', 'cancelled']).like('lineup_key', `%|${esc}|%`).or(`starts_on.gte.${t},ends_on.gte.${t}`).order('starts_on').limit(60),
   ]);
+  // Tour merch catalog: what's been on the table at this band's shows (last 6 months and upcoming), plus drops.
+  const since = new Date(Date.now() - 183 * 864e5).toISOString().slice(0, 10);
+  const { data: recent } = await s.from('shows').select('id').neq('status', 'removed').like('lineup_key', `%|${esc}|%`).gte('starts_on', since).limit(300);
+  const showIds = (recent ?? []).map((r: { id: string }) => r.id);
+  const [{ data: seenPrices }, { data: seenStock }, { data: pastDrops }] = await Promise.all([
+    showIds.length ? s.from('merch_prices').select('item,price_cents,created_at').in('show_id', showIds).limit(1000) : Promise.resolve({ data: [] }),
+    showIds.length ? s.from('stock_reports').select('item,sold_out,show_id').in('show_id', showIds).limit(1000) : Promise.resolve({ data: [] }),
+    s.from('drops').select('item,price_cents,photo_urls,created_at').ilike('artist', `%${name}%`).neq('status', 'removed').gte('created_at', since).limit(300),
+  ]);
+  const catalog = buildCatalog((seenPrices ?? []) as any[], (pastDrops ?? []) as any[], (seenStock ?? []) as any[]);
   const dates = (tour ?? []) as (Show & { ticket_url: string | null; status_note: string; source: string })[];
   const followed = await followedSet(s, user?.id, [name]);
   const here = `/shop/${slug || encodeURIComponent(key)}`;
@@ -73,6 +84,20 @@ export default async function Band({ params, searchParams }: Props) {
       </section>}
 
       <div className="row"><Link className="btn" href={`/wants/new?artist=${enc}`}>Post a want for {name}</Link><Link className="btn ghost" href={`/drops/new?artist=${enc}`}>Post a drop for {name}</Link></div>
+
+      {!!catalog.length && <section style={{ display: 'grid', gap: 10 }} id="merch">
+        <h2>Tour merch · {catalog.length}</h2>
+        <p className="dim" style={{ margin: 0 }}>Seen on the merch table at {name} shows and in hero drops over the last six months. Prices are the typical table price fans reported.</p>
+        <div className="catalog">{catalog.map((c) => (
+          <div key={c.key} className="cat-item">
+            <div className="cat-ph">{c.photo ? <img src={c.photo} alt={`${name} ${c.name}`} loading="lazy" /> : <span>{initials(c.name)}</span>}</div>
+            <div style={{ minWidth: 0, display: 'grid', gap: 2 }}>
+              <b>{c.name}</b>
+              <span className="dim" style={{ fontSize: 13 }}>{c.cents ? `About ${usd(c.cents)}` : 'Price not reported'} · seen {c.seen}×{c.soldOutAt ? ` · sold out at ${c.soldOutAt} show${c.soldOutAt === 1 ? '' : 's'}` : ''}</span>
+              <Link className="mono" href={`/wants/new?artist=${enc}&item=${encodeURIComponent(c.name)}`} style={{ color: 'var(--ember)', fontSize: 11 }}>Want this →</Link>
+            </div>
+          </div>))}</div>
+      </section>}
 
       <section style={{ display: 'grid', gap: 10 }}>
         <h2>Tour dates · {dates.length}</h2>
