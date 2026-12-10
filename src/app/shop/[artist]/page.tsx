@@ -9,6 +9,7 @@ import { Banner, Stamp, initials } from '@/components/ui';
 import { DateStub } from '@/components/DateStub';
 import { FollowButton, followedSet } from '@/components/FollowButton';
 import { buildCatalog } from '@/lib/catalog';
+import { isStockImage } from '@/lib/stockImages';
 
 type Props = { params: Promise<{ artist: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -33,6 +34,7 @@ export default async function Band({ params, searchParams }: Props) {
   const [{ s, slug, a: row, name }, sp, user] = await Promise.all([load(params), searchParams, currentUser()]);
   let a = row;
   if (a) { const more = await enrichArtist(a); if (more) a = { ...a, ...more, image_url: more.image_url ?? a.image_url }; }
+  if (a && isStockImage(a.image_url)) a = { ...a, image_url: null }; // never show a genre stand-in as the band's photo
   const key = name.toLowerCase(), t = todayISO();
   const esc = key.replace(/[\\%_]/g, (c) => `\\${c}`);
   const [{ data: wants }, { data: drops }, { data: tour }] = await Promise.all([

@@ -307,10 +307,11 @@ nav.links a.me-chip:hover .avatar, nav.links a.me-chip:focus-visible .avatar { b
 
 /* ===== bands ===== */
 .band-head { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px; align-items: end; }
-@media (max-width: 640px) { .band-head { grid-template-columns: 1fr; gap: 14px; } .band-img { aspect-ratio: 16 / 9; } .band-img img { object-position: center 25%; } }
 .band-img { aspect-ratio: 1; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; overflow: hidden; }
 .band-img img { width: 100%; height: 100%; object-fit: cover; }
 .band-img span { font-family: var(--font-display), sans-serif; font-size: 96px; color: rgba(242,242,240,.12); }
+/* Phones: a short banner instead of a full-screen square (must come after the base .band-img rule) */
+@media (max-width: 640px) { .band-head { grid-template-columns: 1fr; gap: 14px; } .band-img { aspect-ratio: 16 / 9; } .band-img img { object-position: center 25%; } }
 .tour { display: grid; gap: 8px; }
 .tour-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px; border: 1px solid var(--line); background: var(--card); }
 .tour-row.off { opacity: .6; }

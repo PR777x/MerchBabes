@@ -41,6 +41,9 @@ test('drops non-https links and junk genres', () => {
 test('helpers', () => {
   assert.equal(norm("Guns N' Roses"), 'gunsnroses');
   assert.equal(pickImage([{ url: 'http://x' }]), null);
+  assert.equal(pickImage([{ ratio: '16_9', width: 1024, fallback: true, url: 'https://s1.ticketm.net/dam/a/1/x.jpg' }]), null, 'Ticketmaster fallback photos are skipped');
+  assert.equal(pickImage([{ ratio: '16_9', width: 1024, url: 'https://s1.ticketm.net/dam/c/8cf/genre_RETINA_16_9.jpg' }]), null, 'genre stand-ins are skipped');
+  assert.equal(pickImage([{ ratio: '16_9', width: 1024, fallback: true, url: 'https://s1.ticketm.net/dam/c/x.jpg' }, { ratio: '16_9', width: 1024, url: 'https://s1.ticketm.net/dam/a/real.jpg' }]), 'https://s1.ticketm.net/dam/a/real.jpg');
   const w = windows(new Date('2031-01-01T00:00:00Z'), new Date('2031-03-02T00:00:00Z'), 30);
   assert.equal(w.length, 2);
 });

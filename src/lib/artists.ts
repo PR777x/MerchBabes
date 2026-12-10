@@ -9,6 +9,7 @@ export type Artist = {
 export const ARTIST_COLS = 'key,name,slug,tm_id,image_url,genre,links,bio,wiki_url,fans,upcoming_count,followers,checked_at';
 
 export { slugify, bandHref } from '@/lib/slug';
+import { isStockImage } from '@/lib/stockImages';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
 const UA = { 'User-Agent': 'MerchBabes/1.0 (https://merchbabes.com; help@merchbabes.com)', 'Api-User-Agent': 'MerchBabes/1.0 (https://merchbabes.com)' };
@@ -31,7 +32,7 @@ async function fromWikipedia(name: string) {
 async function fromDeezer(name: string) {
   const d = await get(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`);
   const hit = ((d?.data ?? []) as { name: string; picture_xl?: string; nb_fan?: number }[]).find((x) => norm(x.name) === norm(name));
-  return hit ? { image: hit.picture_xl, fans: hit.nb_fan } : null;
+  return hit ? { image: isStockImage(hit.picture_xl) ? undefined : hit.picture_xl, fans: hit.nb_fan } : null;
 }
 
 /**
@@ -44,7 +45,7 @@ export async function enrichArtist(a: Pick<Artist, 'name' | 'checked_at' | 'bio'
     const [w, z] = await Promise.all([fromWikipedia(a.name).catch(() => null), fromDeezer(a.name).catch(() => null)]);
     const image = z?.image || w?.image || null;
     await admin().rpc('set_artist_profile', { p_name: a.name, p_bio: w?.bio ?? '', p_wiki: w?.url ?? null, p_image: image, p_fans: z?.fans ?? null });
-    return { bio: w?.bio || a.bio, wiki_url: w?.url ?? null, image_url: a.image_url || image, fans: z?.fans ?? null };
+    return { bio: w?.bio || a.bio, wiki_url: w?.url ?? null, image_url: (a.image_url && !isStockImage(a.image_url) ? a.image_url : null) || image, fans: z?.fans ?? null };
   } catch { return null; }
 }
 

@@ -5,9 +5,12 @@ const CON = /(comic[\s-]?con|anime|fan ?expo|\bcon\b|convention|cosplay|horror ?
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const httpsOnly = (u) => (typeof u === 'string' && /^https:\/\//.test(u) && u.length <= 500 ? u : null);
 
-/** Picks a wide image around 640–1280px from Ticketmaster's image list. */
+/** Ticketmaster's stand-in photos (one per genre, shared by every band without its own): flagged `fallback`, served from /dam/c/. */
+export const isStockImage = (u) => typeof u === 'string' && /ticketm\.net\/dam\/c\//i.test(u);
+
+/** Picks a wide image around 640–1280px from Ticketmaster's image list. Skips the genre stand-ins, so a band without a real photo gets none. */
 export function pickImage(images) {
-  const list = (images ?? []).filter((i) => httpsOnly(i?.url));
+  const list = (images ?? []).filter((i) => httpsOnly(i?.url) && !i.fallback && !isStockImage(i.url));
   if (!list.length) return null;
   const wide = list.filter((i) => i.ratio === '16_9' && i.width >= 640 && i.width <= 1280).sort((a, b) => b.width - a.width);
   return (wide[0] ?? [...list].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]).url;
