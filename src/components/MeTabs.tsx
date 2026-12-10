@@ -13,6 +13,7 @@ export function MeTabs({ on, admin }: { on: 'profile' | 'edit' | 'settings'; adm
         {tab('settings', '/me/settings', 'Settings')}
       </nav>
       <div className="row" style={{ gap: 6 }}>
+        <Link className="btn ghost sm" href="/people">People</Link>
         <Link className="btn ghost sm" href="/orders">My orders</Link>
         {admin && <Link className="btn ghost sm" href="/admin">Admin</Link>}
       </div>

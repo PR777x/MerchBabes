@@ -28,6 +28,22 @@ async function savedMatches(l: Listing, to: Map<string, Note>, link: string) {
   }
 }
 
+/** People who follow this person (heroes and fans they like dealing with). */
+async function personFollowers(personId: string) {
+  const { data, error } = await admin().from('user_follows').select('follower').eq('followee', personId).limit(2000);
+  return error ? [] : (data ?? []).map((r: { follower: string }) => r.follower);
+}
+
+async function handleOf(id: string) {
+  const { data } = await admin().from('profiles').select('handle').eq('id', id).maybeSingle();
+  return (data?.handle as string | undefined) ?? 'someone';
+}
+
+/** Bell + phone alert for one person (never emails). */
+export async function alertOne(userId: string, n: Note, actorId: string) {
+  try { await send(new Map([[userId, n]]), actorId); } catch (e) { console.error('alertOne failed', e); }
+}
+
 async function followersOf(artists: string[]) {
   const out = new Set<string>(), svc = admin();
   for (const a of artists.slice(0, 20)) {
@@ -52,6 +68,8 @@ export async function alertNewWant(w: { id: string; artist: string; item: string
   try {
     const svc = admin(), link = `/wants/${w.id}`, to = new Map<string, Note>();
     const where = `${w.show_name ? ` from ${w.show_name}` : ''}${w.city ? ` in ${w.city}` : ''}`;
+    const fans = await personFollowers(actorId);
+    if (fans.length) { const h = await handleOf(actorId); for (const u of fans) to.set(u, { title: `@${h} wants ${w.artist} — ${w.item}`, body: `Someone you follow posted a want${where}. Heading there? Offer to grab it.`, link }); }
     for (const u of await followersOf([w.artist])) to.set(u, { title: `New want: ${w.artist} — ${w.item}`, body: `A fan wants it${where}. Heading there? Offer to grab it.`, link });
     const { data: holders } = await svc.from('drops').select('hero_id').eq('status', 'available').ilike('artist', likeExact(w.artist)).limit(200);
     for (const d of holders ?? []) to.set(d.hero_id, { title: `A fan wants ${w.artist} merch`, body: `Someone posted a want for ${w.item}${where}. You have a ${w.artist} drop up, so you might have it.`, link });
@@ -69,6 +87,8 @@ export async function alertNewDrop(d: { id: string; artist: string; item: string
   try {
     const svc = admin(), link = `/drops/${d.id}`, to = new Map<string, Note>();
     const where = `${d.show_name ? ` · ${d.show_name}` : ''}${d.city ? ` · ${d.city}` : ''}`;
+    const fans = await personFollowers(actorId);
+    if (fans.length) { const h = await handleOf(actorId); for (const u of fans) to.set(u, { title: `@${h} posted a drop: ${d.artist} — ${d.item}`, body: `${d.price}${where}. Someone you follow; claim it before it’s gone.`, link }); }
     for (const u of await followersOf([d.artist])) to.set(u, { title: `New drop: ${d.artist} — ${d.item}`, body: `${d.price}${where}. Claim it before it’s gone.`, link });
     const { data: wanters } = await svc.from('wants').select('owner_id,item').eq('status', 'open').ilike('artist', likeExact(d.artist)).limit(300);
     for (const w of wanters ?? []) to.set(w.owner_id, { title: `A ${d.artist} drop just went up`, body: `${d.item} at ${d.price}${where}. You’re looking for ${w.item}; check if it matches.`, link });

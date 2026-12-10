@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -292,3 +292,17 @@ t "empty search refused" 'check constraint' "$(as $A "insert into saved_searches
 svc "insert into saved_searches(user_id,words) select '$A','x'||g from generate_series(1,19) g" >/dev/null
 t "20 saved searches max" 'row-level security' "$(as $A "insert into saved_searches(user_id,words) values ('$A','one more')")"
 t "calendar tokens are server-only" 'permission denied' "$(as $A "select count(*) from cal_tokens")"
+# ---- 0014: follow people ----
+t "follow someone" '^1$' "$(as $A "with i as (insert into user_follows(follower,followee) values ('$A','$X') returning 1) select count(*) from i")"
+t "can't follow for someone else" 'row-level security' "$(as $H "insert into user_follows(follower,followee) values ('$X','$A')")"
+t "can't follow yourself" 'check constraint' "$(as $A "insert into user_follows(follower,followee) values ('$A','$A')")"
+t "follow counts work signed out" '^1\|0$' "$(anon "select followers||'|'||following from follow_counts('$X')")"
+t "signed-out visitors can't list follows" 'permission denied' "$(anon "select count(*) from user_follows")"
+as $H "insert into blocks(blocker,blocked) values ('$H','$A')" >/dev/null
+t "can't follow someone who blocked you" 'row-level security' "$(as $A "insert into user_follows(follower,followee) values ('$A','$H')")"
+as $X "insert into blocks(blocker,blocked) values ('$X','$A')" >/dev/null
+t "blocking ends the follow" '^0$' "$(svc "select count(*) from user_follows where follower='$A' and followee='$X'")"
+svc "delete from blocks where blocked='$A'" >/dev/null
+t "deal partners lists who you dealt with" "$X" "$(as $A "select string_agg(id::text, ',') from deal_partners(10)")"
+t "deal partners needs sign-in" 'permission denied' "$(anon "select * from deal_partners(10)")"
+as $A "delete from user_follows" >/dev/null

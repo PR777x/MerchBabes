@@ -15,6 +15,7 @@ import { TrustLine } from '@/components/Trust';
 import { ShareButton } from '@/components/ShareButton';
 import { SubmitButton } from '@/components/SubmitButton';
 import { blockUser, unblockUser } from '@/app/actions/deals';
+import { FollowPerson } from '@/components/FollowPerson';
 import { env } from '@/lib/env';
 
 type Going = { can_grab: boolean; shows: { id: string; name: string; starts_on: string; ends_on: string | null; venue: string; city: string; status: string } | null };
@@ -51,11 +52,17 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
   const runs: Run[] = (done ?? []).map((o: any) => { const x = src.get(o.want_id ?? o.drop_id) ?? {}; return { id: o.id as string, title: o.title as string, show: x.show_name as string | null, date: (x.show_date ?? o.released_at?.slice(0, 10)) as string, city: x.city as string | null }; });
   const runDates = new Set(runs.map((r) => r.date));
   const reviews = (revs ?? []) as Review[];
-  const [rp, trust, { data: blockRow }] = await Promise.all([
+  const other = !!user && user.id !== p.id;
+  const [rp, trust, { data: blockRow }, { data: counts }, { data: rel }] = await Promise.all([
     people(reviews.filter((x) => x.body).slice(0, 8).map((x) => x.reviewer_id)),
     trustFor([p.id]),
-    user && user.id !== p.id ? s.from('blocks').select('blocked').eq('blocker', user.id).eq('blocked', p.id).maybeSingle() : Promise.resolve({ data: null }),
+    other ? s.from('blocks').select('blocked').eq('blocker', user!.id).eq('blocked', p.id).maybeSingle() : Promise.resolve({ data: null }),
+    s.rpc('follow_counts', { p_id: p.id }),
+    other ? s.from('user_follows').select('follower,followee').or(`and(follower.eq.${user!.id},followee.eq.${p.id}),and(follower.eq.${p.id},followee.eq.${user!.id})`) : Promise.resolve({ data: null }),
   ]);
+  const fc = ((counts ?? []) as { followers: number; following: number }[])[0];
+  const iFollow = ((rel ?? []) as { follower: string }[]).some((r) => r.follower === user?.id);
+  const followsMe = ((rel ?? []) as { follower: string }[]).some((r) => r.follower === p.id);
   const name = p.display_name || `@${p.handle}`;
   const me = user?.id === p.id;
   const hero = r?.hero_points ?? 0, fan = r?.fan_points ?? 0;
@@ -99,7 +106,9 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
         <TrustLine t={trust[p.id]} />
         <div className="row">
           <span className="mono faint">Member since {new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}{fulfilled ? ` · ${fulfilled} want${fulfilled === 1 ? '' : 's'} fulfilled` : ''}</span>
+          {fc && <span className="mono faint">{me ? <Link href="/people#following">{fc.followers} follower{fc.followers === 1 ? '' : 's'} · {fc.following} following</Link> : <>{fc.followers} follower{fc.followers === 1 ? '' : 's'} · {fc.following} following</>}{followsMe ? ' · follows you' : ''}</span>}
           <span className="row" style={{ marginLeft: 'auto', gap: 8 }}>
+            {!me && !blockRow && <FollowPerson id={p.id} following={iFollow} followsYou={followsMe} returnTo={`/u/${p.handle}`} signedIn={!!user} />}
             {me && !owner && <Link className="btn ghost sm" href="/me/edit">Edit profile</Link>}
             <ShareButton url={`${env.siteUrl}/u/${p.handle}`} title={`${name} on MerchBabes`} />
           </span>

@@ -13,6 +13,7 @@ import type { Order } from '@/lib/types';
 import { answerPhotoCheck, blockUser, enterHandoffCode, postPhotoCheck } from '@/app/actions/deals';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { TrustLine } from '@/components/Trust';
+import { FollowPerson } from '@/components/FollowPerson';
 import { trustFor } from '@/lib/trust';
 
 type Check = { id: string; photo_url: string; note: string; status: 'pending' | 'approved' | 'rejected'; answer_note: string; created_at: string };
@@ -40,11 +41,12 @@ export default async function OrderPage({ params, searchParams }: Props) {
   ]);
   const other = isBuyer ? o.seller_id : o.buyer_id;
   const live = o.mode === 'direct' && ['awaiting_handoff', 'handed_off'].includes(o.status);
-  const [trust, codeRes, { data: checkRows }, { data: blockRow }] = await Promise.all([
+  const [trust, codeRes, { data: checkRows }, { data: blockRow }, { data: followRow }] = await Promise.all([
     trustFor([other]),
     isBuyer && live ? s.rpc('my_handoff_code', { p_order: id }) : Promise.resolve({ data: null }),
     o.mode === 'direct' ? s.from('photo_checks').select('id,photo_url,note,status,answer_note,created_at').eq('order_id', id).order('created_at', { ascending: false }).limit(20) : Promise.resolve({ data: null }),
     s.from('blocks').select('blocked').eq('blocker', user.id).eq('blocked', other).maybeSingle(),
+    s.from('user_follows').select('followee').eq('follower', user.id).eq('followee', other).maybeSingle(),
   ]);
   const code = (codeRes as { data: string | null }).data;
   const checks = (checkRows ?? []) as Check[];
@@ -75,7 +77,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
       <div className="sheet">
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="row"><Stamp s={o.status} /><span className="mono faint">{isBuyer ? `You’re buying from ${names[o.seller_id]}` : `You’re selling to ${names[o.buyer_id]}`}</span>{direct && <span className="st planned">Beta · direct</span>}<Rep points={isBuyer ? rep[o.seller_id]?.hero ?? 0 : rep[o.buyer_id]?.fan ?? 0} /></div>
-          {(isBuyer || isSeller) && <TrustLine t={trust[other]} role={isBuyer ? 'hero' : 'fan'} />}
+          {(isBuyer || isSeller) && <div className="row" style={{ gap: 10 }}><TrustLine t={trust[other]} role={isBuyer ? 'hero' : 'fan'} />
+            {!blockRow && <span style={{ marginLeft: 'auto' }}><FollowPerson id={other} following={!!followRow} returnTo={path} signedIn /></span>}</div>}
           <h1 style={{ fontSize: 'clamp(36px,6vw,64px)' }}>{o.title}</h1>
           {step >= 0 && <div className="stepbar" aria-hidden="true"><span className="mono dim">{o.status === 'released' ? 'Complete' : `Step ${Math.min(step + 1, 5)} of 5 · ${STEPS[Math.min(step, 4)]}`}</span><div className="bar"><i style={{ width: `${Math.min(100, (o.status === 'released' ? 5 : step) * 20 + 10)}%` }} /></div></div>}
           {dstep >= 0 && <>
