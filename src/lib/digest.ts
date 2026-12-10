@@ -1,6 +1,7 @@
 import 'server-only';
 import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
+import { emailHtml } from '@/lib/emailHtml';
 
 /**
  * Morning digest: one email per person listing bell notices that weren't already emailed
@@ -30,7 +31,11 @@ export async function runDigest() {
         const res = await fetch('https://api.resend.com/emails', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, cache: 'no-store',
           body: JSON.stringify({ from, to: [to], subject: `MerchBabes: ${list!.length} new for you`,
-            text: `Here’s what happened since yesterday.\n\n${lines}${more}\n\nTurn this daily email off: ${env.siteUrl}/me/settings#email` }),
+            text: `Here’s what happened since yesterday.\n\n${lines}${more}\n\nTurn this daily email off: ${env.siteUrl}/me/settings#email`,
+            html: emailHtml({ site: env.siteUrl, kicker: 'Your morning lineup', title: `${list!.length} new for you`, body: 'Here’s what happened since yesterday.',
+              items: list!.slice(0, 12).map((n) => ({ title: n.title, body: n.body ? n.body.slice(0, 160) : undefined, url: `${env.siteUrl}${n.link}` })),
+              cta: list!.length > 12 ? `See all ${list!.length}` : 'Open your bell', url: `${env.siteUrl}/notifications`,
+              footer: 'One email a day, only on days something happened.', footerLink: { text: 'Turn it off', url: `${env.siteUrl}/me/settings#email` } }) }),
         });
         if (res.ok) sent++; else console.error('digest email failed', res.status);
       }

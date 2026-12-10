@@ -2,10 +2,11 @@ import 'server-only';
 import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
 import { pushTo } from '@/lib/push';
+import { emailHtml, kickerFor } from '@/lib/emailHtml';
 
 /*
  * Every notice lands in the in-app bell (the notifications table) and, when Resend is set up
- * (RESEND_API_KEY + EMAIL_FROM), also goes out as a plain-text email.
+ * (RESEND_API_KEY + EMAIL_FROM), also goes out as a branded email with a plain-text copy.
  * Failures are logged, never thrown, so a bad setup can't break a payment or an order.
  * Before the notifications table exists, the in-app insert simply fails quietly.
  */
@@ -22,6 +23,8 @@ async function send(to: string, n: Note) {
     body: JSON.stringify({
       from, to: [to], subject: oneLine(n.subject),
       text: `${n.body}\n\n${n.cta}: ${env.siteUrl}${n.path}\n\nMerchBabes · You get these emails for activity on your listings and orders.`,
+      html: emailHtml({ site: env.siteUrl, kicker: kickerFor(n.path), title: oneLine(n.subject), body: n.body, cta: n.cta, url: `${env.siteUrl}${n.path}`,
+        footer: 'You get these emails for activity on your listings and deals.', footerLink: { text: 'Email settings', url: `${env.siteUrl}/me/settings#email` } }),
     }),
     cache: 'no-store',
   });

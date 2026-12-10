@@ -22,10 +22,10 @@ export function authorizedPitlog(req: Request) {
 }
 
 /** One call to Pit Log's server. Returns null on any failure; syncing never blocks the action that caused it. */
-export async function callPitlog<T = any>(body: Record<string, unknown>): Promise<T | null> {
+export async function callPitlog<T = any>(body: Record<string, unknown>, timeoutMs = 6000): Promise<T | null> {
   if (!pitlogReady()) return null;
   try {
-    const r = await fetch(PITLOG_URL, { method: 'POST', headers: { Authorization: `Bearer ${secret()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(6000), cache: 'no-store' });
+    const r = await fetch(PITLOG_URL, { method: 'POST', headers: { Authorization: `Bearer ${secret()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
     const j = await r.json().catch(() => null);
     return r.ok ? (j as T) : ({ __error: j?.error ?? r.status } as T);
   } catch { return null; }
@@ -57,15 +57,20 @@ async function placeShow(userId: string, l: Listing) {
   return (made?.id as string) ?? null;
 }
 
+const pastRow = (userId: string, pitlogShowId: string, l: Listing) => {
+  const date = clip(l.date, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !pitlogShowId) return null;
+  return {
+    user_id: userId, pitlog_show_id: clip(pitlogShowId, 128), date, end_date: l.endDate && /^\d{4}-\d{2}-\d{2}$/.test(l.endDate) && l.endDate > date ? l.endDate : null,
+    lineup: (l.lineup ?? []).map((x) => clip(x, 60)).filter(Boolean).slice(0, 12), venue: clip(l.venue, 100), city: clip(l.city, 60), tour: clip(l.tour, 100),
+  };
+};
+
 /** A past show from Pit Log: kept as history on the profile, never as a listing on the Shows page. */
 async function savePast(userId: string, pitlogShowId: string, l: Listing) {
-  const date = clip(l.date, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-  const svc = admin();
-  const { error } = await svc.from('attended').upsert({
-    user_id: userId, pitlog_show_id: pitlogShowId, date, end_date: l.endDate && /^\d{4}-\d{2}-\d{2}$/.test(l.endDate) && l.endDate > date ? l.endDate : null,
-    lineup: (l.lineup ?? []).map((x) => clip(x, 60)).filter(Boolean).slice(0, 12), venue: clip(l.venue, 100), city: clip(l.city, 60), tour: clip(l.tour, 100),
-  });
+  const row = pastRow(userId, pitlogShowId, l);
+  if (!row) return false;
+  const { error } = await admin().from('attended').upsert(row);
   return !error;
 }
 
@@ -121,16 +126,45 @@ export async function pushNotGoingToPitlog(userId: string, showId: string) {
   await admin().from('pitlog_shows').delete().eq('user_id', userId).eq('show_id', showId);
 }
 
-/** After linking: bring Pit Log's upcoming shows here, and send upcoming "going" shows from here to Pit Log. */
-export async function backfill(userId: string, pitlogUid: string) {
+export type Skipped = { maybe: number; family: number; noBand: number; noDate: number };
+export type SyncResult = { ok: boolean; pulled: number; pushed: number; past: number; total: number; skipped: Skipped | null };
+
+/** After linking (or "Sync everything again"): bring every Pit Log show here, and send upcoming "going" shows from here to Pit Log. */
+export async function backfill(userId: string, pitlogUid: string): Promise<SyncResult> {
   let pulled = 0, pushed = 0, past = 0;
-  const list = await callPitlog<{ shows?: (Listing & { id: string })[] }>({ op: 'list', pitlog_uid: pitlogUid });
-  const t = todayISO(), all = list?.shows ?? [];
+  type ListRes = { shows?: (Listing & { id: string })[]; total?: number; skipped?: Skipped; __error?: unknown };
+  // A big log on a cold Pit Log server can take a while: give it 25s, and one more try.
+  let list = await callPitlog<ListRes>({ op: 'list', pitlog_uid: pitlogUid }, 25000);
+  if (!list?.shows) list = await callPitlog<ListRes>({ op: 'list', pitlog_uid: pitlogUid }, 25000);
+  if (!list?.shows) return { ok: false, pulled, pushed, past, total: 0, skipped: null };
+  const t = todayISO(), all = list.shows;
+  const svc = admin();
+
+  // Past shows: saved in bulk, and history rows for shows since deleted in Pit Log are dropped.
+  const rows = all.filter((x) => (x.endDate || x.date) < t).map((x) => pastRow(userId, x.id, x)).filter((r): r is NonNullable<typeof r> => !!r);
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await svc.from('attended').upsert(rows.slice(i, i + 500));
+    if (!error) past += Math.min(500, rows.length - i);
+  }
+  const keep = new Set(rows.map((r) => r.pitlog_show_id));
+  const { data: had } = await svc.from('attended').select('pitlog_show_id').eq('user_id', userId).limit(5000);
+  const gone = (had ?? []).map((h: { pitlog_show_id: string }) => h.pitlog_show_id).filter((id) => !keep.has(id));
+  for (let i = 0; i < gone.length; i += 200) await svc.from('attended').delete().eq('user_id', userId).in('pitlog_show_id', gone.slice(i, i + 200));
+
   for (const s of all.filter((x) => (x.endDate || x.date) >= t).slice(0, 200)) if (await applyPitlogUpsert(userId, s.id, s)) pulled++;
-  for (const s of all.filter((x) => (x.endDate || x.date) < t).slice(0, 1500)) if (await savePast(userId, s.id, s)) past++;
-  const { data: mine } = await admin().from('show_going').select('show_id').eq('user_id', userId);
-  const { data: mapped } = await admin().from('pitlog_shows').select('show_id').eq('user_id', userId);
+  const { data: mine } = await svc.from('show_going').select('show_id').eq('user_id', userId);
+  const { data: mapped } = await svc.from('pitlog_shows').select('show_id').eq('user_id', userId);
   const done = new Set((mapped ?? []).map((m: any) => m.show_id));
   for (const g of (mine ?? []).filter((g: any) => !done.has(g.show_id)).slice(0, 200)) { await pushGoingToPitlog(userId, g.show_id); pushed++; }
-  return { pulled, pushed, past };
+  return { ok: true, pulled, pushed, past, total: list.total ?? all.length, skipped: list.skipped ?? null };
+}
+
+/** Plain-English summary of a sync, including what was left out and why. */
+export function syncMessage(r: SyncResult, linked = false) {
+  if (!r.ok) return `${linked ? 'Linked, but ' : ''}Pit Log took too long to send your shows. Tap “Sync everything again” in a minute.`;
+  const sk = r.skipped, notes: string[] = [];
+  if (sk?.family) notes.push(`${sk.family} Crew Family show${sk.family === 1 ? '' : 's'} waiting on “Are these yours too?” in Pit Log (answer Yes and they come over by themselves)`);
+  if (sk?.maybe) notes.push(`${sk.maybe} “maybe” show${sk.maybe === 1 ? '' : 's'}`);
+  if (sk?.noBand) notes.push(`${sk.noBand} with no band listed`);
+  return `${linked ? 'Linked to Pit Log. ' : ''}${r.past} past and ${r.pulled} upcoming show${r.past + r.pulled === 1 ? '' : 's'} brought over from ${r.total} in your Pit Log${r.pushed ? `, ${r.pushed} sent to Pit Log` : ''}.${notes.length ? ` Left out: ${notes.join('; ')}.` : ''}`;
 }
