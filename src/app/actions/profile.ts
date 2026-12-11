@@ -61,3 +61,22 @@ export async function resetCalendar() {
   const t = await calToken(user.id, true);
   back('/me/settings#calendar', t ? 'New calendar link made. The old one stops working; re-add the new one in your calendar app.' : 'Calendar links turn on after the latest database update.', t ? 'm' : 'e');
 }
+
+/** Settings → Notifications: phone / email / off for each category. */
+export async function saveNotifyPrefs(form: FormData) {
+  const path = '/me/settings#notifications';
+  const user = await requireUser(path);
+  const { CATS, DIGEST_CATS } = await import('@/lib/prefs');
+  const prefs: Record<string, { p: boolean; e: boolean; off: boolean }> = {};
+  for (const c of CATS) {
+    const off = !c.locked && form.get(`${c.key}:off`) === 'on';
+    const p = !off && form.get(`${c.key}:p`) === 'on', e = !off && form.get(`${c.key}:e`) === 'on';
+    prefs[c.key] = { p, e, off: off || (!c.locked && !p && !e) };
+  }
+  const s = await db();
+  const { error } = await s.from('notify_prefs').upsert({ user_id: user.id, prefs, updated_at: new Date().toISOString() });
+  if (error) back(path, /notify_prefs/.test(error.message) ? 'Notification choices turn on after the latest database update.' : 'That didn’t save. Try again.', 'e');
+  // Keep the older single switch in step: on if any morning-email category is on.
+  await s.from('profiles').update({ email_digest: DIGEST_CATS.some((k) => prefs[k].e) }).eq('id', user.id);
+  back(path, 'Saved. You’ll get each kind of notice the way you picked.', 'm');
+}

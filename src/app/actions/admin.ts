@@ -6,6 +6,7 @@ import { emailHtml } from '@/lib/emailHtml';
 import { env } from '@/lib/env';
 import { text } from '@/lib/format';
 import { back } from './util';
+import { insertNotices, wanting } from '@/lib/prefsServer';
 
 async function requireAdmin(path = '/admin') {
   const user = await requireUser(path);
@@ -52,26 +53,21 @@ export async function broadcast(mode: 'test' | 'all', form: FormData) {
       if (data.length < 1000) break;
     }
   }
-  const rows = ids.map((user_id) => ({ user_id, title: title.slice(0, 160), body: body.slice(0, 400), link: link.startsWith('/') ? link : '/', emailed: email }));
-  for (let i = 0; i < rows.length; i += 500) {
-    const { error } = await svc.from('notifications').insert(rows.slice(i, i + 500));
-    if (error && /emailed/.test(error.message)) await svc.from('notifications').insert(rows.slice(i, i + 500).map(({ emailed: _e, ...r }) => r));
-  }
-  if (push) await pushTo(ids, { title, body, link });
+  // News category: the bell skips people who switched News off; phone and email follow their choices.
+  await insertNotices(ids.map((user_id) => ({ user_id, title: title.slice(0, 160), body: body.slice(0, 400), link: link.startsWith('/') ? link : '/', category: mode === 'test' ? 'admin' : 'news', emailed: true })));
+  if (push) await pushTo(mode === 'test' ? ids : await wanting(ids, 'news', 'p'), { title, body, link });
   let mailed = 0;
   if (email && process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-    // Email only people who leave the morning email on (that's their consent to news by email).
-    const { data: off } = await svc.from('profiles').select('id').eq('email_digest', false).in('id', ids.slice(0, 5000));
-    const skip = new Set((off ?? []).map((p: { id: string }) => p.id));
+    // Email only people who have News set to Email in Settings → Notifications.
     const url = link.startsWith('/') ? `${env.siteUrl}${link}` : link;
-    for (const uid of ids.filter((x) => !skip.has(x)).slice(0, 2000)) {
+    for (const uid of (mode === 'test' ? ids : await wanting(ids, 'news', 'e')).slice(0, 2000)) {
       const { data: u } = await svc.auth.admin.getUserById(uid);
       const to = u?.user?.email;
       if (!to) continue;
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, cache: 'no-store',
-        body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: title, text: `${body}\n\n${url}\n\nTurn off news emails: ${env.siteUrl}/me/settings#email`,
-          html: emailHtml({ site: env.siteUrl, kicker: 'News from MerchBabes', title, body, cta: 'Take a look', url, footer: 'News emails go to people with the morning email on.', footerLink: { text: 'Turn them off', url: `${env.siteUrl}/me/settings#email` } }) }),
+        body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: title, text: `${body}\n\n${url}\n\nTurn off news emails: ${env.siteUrl}/me/settings#notifications`,
+          html: emailHtml({ site: env.siteUrl, kicker: 'News from MerchBabes', title, body, cta: 'Take a look', url, footer: 'You get news emails because News is set to Email in your settings.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` } }) }),
       });
       if (res.ok) mailed++;
     }
@@ -87,7 +83,7 @@ export async function messagePerson(userId: string, returnTo: string, form: Form
   const body = text(form.get('body'), 400);
   if (body.length < 2) back(path, 'Write a message first.');
   const svc = admin();
-  await svc.from('notifications').insert({ user_id: userId, title: 'Message from the MerchBabes admin', body, link: '/notifications' });
+  await insertNotices([{ user_id: userId, title: 'Message from the MerchBabes admin', body, link: '/notifications', category: 'admin', emailed: true }]);
   await pushTo([userId], { title: 'Message from the MerchBabes admin', body, link: '/notifications' });
   back(path, 'Sent to their bell (and phone, if alerts are on).', 'm');
 }
@@ -102,7 +98,7 @@ export async function nudgeDeal(orderId: string, returnTo: string) {
   const n = (who: 'fan' | 'hero') => ({ title: `Still on? ${o.title}`, body: o.status === 'handed_off'
     ? (who === 'fan' ? 'Your hero marked this handed over. If you have it, confirm so you both get reputation. If not, tell them in the thread.' : 'Waiting on the fan to confirm. Send them a quick message in the thread.')
     : 'This deal hasn’t moved in a while. Check the thread and either finish the hand-off or call it off so nobody’s left waiting.', link: `/orders/${o.id}` });
-  await svc.from('notifications').insert([{ user_id: o.buyer_id, ...n('fan') }, { user_id: o.seller_id, ...n('hero') }]);
+  await insertNotices([{ user_id: o.buyer_id, ...n('fan'), category: 'deals', emailed: true }, { user_id: o.seller_id, ...n('hero'), category: 'deals', emailed: true }]);
   await pushTo([o.buyer_id], n('fan')); await pushTo([o.seller_id], n('hero'));
   await svc.from('admin_handled').upsert({ key: `deal:${o.id}`, handled_at: new Date().toISOString() });
   back(path, 'Both people got a reminder.', 'm');

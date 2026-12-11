@@ -3,14 +3,20 @@ import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
 import { pushTo } from '@/lib/push';
 import { emailHtml, kickerFor } from '@/lib/emailHtml';
+import { prefFor, type Cat } from '@/lib/prefs';
+import { prefsOf, insertNotices } from '@/lib/prefsServer';
 
 /*
- * Every notice lands in the in-app bell (the notifications table) and, when Resend is set up
- * (RESEND_API_KEY + EMAIL_FROM), also goes out as a branded email with a plain-text copy.
+ * Every notice lands in the in-app bell (the notifications table), then goes out by phone alert and/or
+ * a branded email, as the person chose for its category in Settings → Notifications (email needs Resend:
+ * RESEND_API_KEY + EMAIL_FROM).
  * Failures are logged, never thrown, so a bad setup can't break a payment or an order.
  * Before the notifications table exists, the in-app insert simply fails quietly.
  */
-type Note = { subject: string; body: string; path: string; cta: string };
+type Note = { subject: string; body: string; path: string; cta: string; cat?: Cat | 'admin' };
+
+/** Which category a notice belongs to, from its wording, when the caller didn't say. */
+const catOf = (n: Note): Cat | 'admin' => n.cat ?? (/^New message/i.test(n.subject) ? 'messages' : /asked you|Can’t grab it this time|They’ll try to grab/i.test(n.subject) ? 'asks' : 'deals');
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 140);
 
@@ -24,7 +30,7 @@ async function send(to: string, n: Note) {
       from, to: [to], subject: oneLine(n.subject),
       text: `${n.body}\n\n${n.cta}: ${env.siteUrl}${n.path}\n\nMerchBabes · You get these emails for activity on your listings and orders.`,
       html: emailHtml({ site: env.siteUrl, kicker: kickerFor(n.path), title: oneLine(n.subject), body: n.body, cta: n.cta, url: `${env.siteUrl}${n.path}`,
-        footer: 'You get these emails for activity on your listings and deals.', footerLink: { text: 'Email settings', url: `${env.siteUrl}/me/settings#email` } }),
+        footer: 'You get these emails for activity on your listings and deals.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` } }),
     }),
     cache: 'no-store',
   });
@@ -33,18 +39,18 @@ async function send(to: string, n: Note) {
 
 const emailOn = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 
-async function inApp(userId: string, n: Note) {
-  const row = { user_id: userId, title: oneLine(n.subject).slice(0, 160), body: n.body.slice(0, 400), link: n.path.startsWith('/') ? n.path : '/' };
-  // emailed = true: this notice goes out by email right now, so the daily digest skips it.
-  let { error } = await admin().from('notifications').insert({ ...row, emailed: emailOn() });
-  if (error && /emailed/.test(error.message)) ({ error } = await admin().from('notifications').insert(row));
-  if (error && error.code !== '42P01' && !/notifications/.test(error.message)) console.error('in-app notify failed', error.message);
-}
-
 export async function notify(userId: string | null | undefined, n: Note) {
   if (!userId) return;
-  try { await inApp(userId, n); } catch (e) { console.error('in-app notify failed', e); }
-  await pushTo([userId], { title: oneLine(n.subject), body: n.body, link: n.path });
+  const cat = catOf(n);
+  const pref = cat === 'admin' ? { p: true, e: true, off: false } : prefFor((await prefsOf([userId])).get(userId), cat);
+  if (pref.off) return; // switched off entirely (the database skips the bell row too)
+  const mail = pref.e && emailOn();
+  // emailed = true when it's emailed right now, so the morning email doesn't repeat it.
+  try {
+    await insertNotices([{ user_id: userId, title: oneLine(n.subject).slice(0, 160), body: n.body.slice(0, 400), link: n.path.startsWith('/') ? n.path : '/', category: cat, emailed: mail || cat === 'deals' || cat === 'messages' || cat === 'asks' }]);
+  } catch (e) { console.error('in-app notify failed', e); }
+  if (pref.p) await pushTo([userId], { title: oneLine(n.subject), body: n.body, link: n.path });
+  if (!mail) return;
   try {
     const { data } = await admin().auth.admin.getUserById(userId);
     if (data?.user?.email) await send(data.user.email, n);
@@ -54,6 +60,6 @@ export async function notify(userId: string | null | undefined, n: Note) {
 export async function notifyAdmins(n: Note) {
   try {
     const { data } = await admin().from('profiles').select('id').eq('is_admin', true);
-    for (const a of data ?? []) await notify(a.id, n);
+    for (const a of data ?? []) await notify(a.id, { ...n, cat: 'admin' });
   } catch (e) { console.error('notifyAdmins failed', e); }
 }

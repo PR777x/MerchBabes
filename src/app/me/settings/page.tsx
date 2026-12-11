@@ -10,7 +10,9 @@ import { AddressFields, Banner } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { MeTabs } from '@/components/MeTabs';
 import { PushToggle } from '@/components/PushToggle';
-import { resetCalendar, setDigest } from '@/app/actions/profile';
+import { resetCalendar, saveNotifyPrefs } from '@/app/actions/profile';
+import { NotifyGrid } from '@/components/NotifyGrid';
+import { CATS, prefFor, type Cat, type Pref, type Prefs } from '@/lib/prefs';
 import { removeSearch, saveSearch } from '@/app/actions/searches';
 import { unblockUser } from '@/app/actions/deals';
 import { describe, type Saved } from '@/lib/searches';
@@ -37,8 +39,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     isAdmin(user.id),
     s.from('profiles').select('handle').eq('id', user.id).single(),
   ]);
-  const { data: dg } = await s.from('profiles').select('email_digest').eq('id', user.id).maybeSingle();
-  const digestOn = (dg as { email_digest?: boolean } | null)?.email_digest !== false;
+  const [{ data: dg }, { data: np, error: npErr }] = await Promise.all([
+    s.from('profiles').select('email_digest').eq('id', user.id).maybeSingle(),
+    s.from('notify_prefs').select('prefs').eq('user_id', user.id).maybeSingle(),
+  ]);
+  // No saved choices yet: start from the defaults, keeping the old "morning email off" if they'd set it.
+  const legacy: Prefs = (dg as { email_digest?: boolean } | null)?.email_digest === false ? { shows: { e: false }, bands: { e: false }, matches: { e: false }, people: { e: false }, news: { e: false } } : {};
+  const mine = (np?.prefs as Prefs | undefined) ?? legacy;
+  const grid = Object.fromEntries(CATS.map((c) => [c.key, prefFor(mine, c.key)])) as Record<Cat, Pref>;
   const [{ data: searches }, { data: blocked }, cal] = await Promise.all([
     s.from('saved_searches').select('id,artist,words,size,max_cents,kind').eq('user_id', user.id).order('created_at'),
     s.from('blocks').select('blocked,created_at').eq('blocker', user.id).order('created_at', { ascending: false }).limit(200),
@@ -68,17 +76,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
-      <section className="panel" id="alerts">
-        <h2>Phone alerts</h2>
-        <p className="dim" style={{ margin: 0 }}>Offers, messages, deal updates, asks, and wants at shows you’re going to, as alerts on this phone or computer. Set it up on each device you use.</p>
+      <section className="panel" id="notifications">
+        <h2 id="alerts">Notifications</h2>
+        <p className="dim" style={{ margin: 0 }}>Pick how each kind of notice reaches you. Everything you don’t switch Off also shows in your bell. Deal emails and phone alerts go out right away; for the other kinds, email comes as one morning roundup, only on days something happened.</p>
+        <form action={saveNotifyPrefs} style={{ display: 'grid', gap: 12 }} id="email">
+          <NotifyGrid initial={grid} />
+          {npErr && <p className="faint" style={{ margin: 0 }}>Saving choices turns on after the latest database update.</p>}
+          <div><SubmitButton className="btn sm" pendingText="Saving…">Save notification choices</SubmitButton></div>
+        </form>
+        <div className="lbl">Phone alerts on this device</div>
+        <p className="faint" style={{ margin: 0, fontSize: 13 }}>Phone alerts only arrive on devices where you’ve turned them on here. Do it once on each phone or computer you use.</p>
         <PushToggle />
-      </section>
-
-      <section className="panel" id="email">
-        <h2>Email</h2>
-        <p className="dim" style={{ margin: 0 }}>Offers, messages and deal updates are emailed right away. Everything else in your bell (new tour dates and drops for bands you follow, matches, show reminders) comes as one morning email, only on days something happened.</p>
-        <div className="row"><span className={`st ${digestOn ? 'released' : 'cancelled'}`}>Morning email {digestOn ? 'on' : 'off'}</span>
-          <form action={setDigest.bind(null, !digestOn)}><SubmitButton className="btn ghost sm" pendingText="…">{digestOn ? 'Turn off' : 'Turn on'}</SubmitButton></form></div>
       </section>
 
       <section className="panel" id="searches">

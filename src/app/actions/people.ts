@@ -15,7 +15,7 @@ export async function followPerson(personId: string, returnTo: string) {
   if (!error) {
     const { data: me } = await s.from('profiles').select('handle').eq('id', user.id).maybeSingle();
     const h = (me?.handle as string | undefined) ?? '';
-    await alertOne(personId, { title: `@${h} followed you`, body: 'They’ll hear about your new drops and wants. Follow back if you liked dealing with them.', link: `/u/${h}` }, user.id);
+    await alertOne(personId, { cat: 'people', title: `@${h} followed you`, body: 'They’ll hear about your new drops and wants. Follow back if you liked dealing with them.', link: `/u/${h}` }, user.id);
   }
   back(path, 'Following. You’ll get an alert when they post a drop or a want.', 'm');
 }

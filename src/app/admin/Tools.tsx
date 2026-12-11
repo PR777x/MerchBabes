@@ -34,7 +34,7 @@ export async function AdminTools({ sp, tabs }: { sp: SP; tabs: React.ReactNode }
 
       <section className="panel" id="broadcast">
         <h2>Message everyone</h2>
-        <p className="dim" style={{ margin: 0 }}>Goes to every account’s bell (not suspended ones). Phone alerts go to people who turned them on. Email goes only to people with the morning email on, with a link to turn it off. Send yourself a test first.</p>
+        <p className="dim" style={{ margin: 0 }}>Goes to every account’s bell (not suspended ones, and not people who switched News off). Phone alerts and email go to people who chose them for News in Settings → Notifications. Send yourself a test first.</p>
         <form action={broadcast.bind(null, 'test')} className="filter-grid" style={{ padding: 0 }}>
           <label className="f" style={{ gridColumn: '1 / -1' }}><span>Title</span><input className="inp" id="bc-title" name="title" maxLength={120} placeholder="New: hand-off codes for safer meetups" required /></label>
           <label className="f" style={{ gridColumn: '1 / -1' }}><span>Message</span><textarea className="inp" id="bc-body" name="body" maxLength={600} rows={3} placeholder="Every deal now has a 4-digit code…" /></label>
