@@ -13,6 +13,7 @@ export default function Privacy() {
         <li><b>Orders:</b> what you bought or sold, prices, tracking numbers and order history.</li>
         <li><b>Shipping addresses:</b> the address you enter for an order, and a hero’s ship-from address.</li>
         <li><b>Photos</b> you upload. These are public on the site.</li>
+        <li><b>Usage:</b> which pages you open while signed in, counted per day (kept 90 days), and error reports from your browser if a page breaks (kept 30 days). The admin uses these to see how the site is used and fix problems. Signed-out visits are counted without identifying you.</li>
       </ul>
       <p>We don’t see or store card numbers or bank account details. Stripe collects those directly.</p>
       <h2>Who sees what</h2>
@@ -22,7 +23,7 @@ export default function Privacy() {
         <li>A fan’s full address is visible only on the shipping label the hero downloads. Everywhere else in the app it’s masked.</li>
       </ul>
       <h2>Service providers</h2>
-      <p>We share only what each one needs: <b>Supabase</b> (database, sign-in, photo storage), <b>Vercel</b> (hosting), <b>Stripe</b> (payments and payouts), <b>Shippo</b> (shipping labels and tracking) and <b>Resend</b> (email notifications). We don’t sell your information or use it for advertising.</p>
+      <p>We share only what each one needs: <b>Supabase</b> (database, sign-in, photo storage), <b>Google Firebase</b> (hosting), <b>Stripe</b> (payments and payouts), <b>Shippo</b> (shipping labels and tracking) and <b>Resend</b> (email notifications). We don’t sell your information or use it for advertising.</p>
       <h2>Cookies</h2>
       <p>We use only the cookies needed to keep you signed in.</p>
       <h2>Keeping and deleting data</h2>

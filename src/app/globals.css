@@ -196,7 +196,7 @@ dialog.lightbox::backdrop { background: rgba(0,0,0,.9); }
 dialog.lightbox img { width: 100%; height: calc(100vh - 80px); object-fit: contain; display: block; }
 .lb-bar { justify-content: center; padding: 14px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1px; background: var(--line2); border: 1px solid var(--line2); }
-.stats > div { background: var(--card); padding: 12px 14px; display: grid; gap: 2px; }
+.stats > div, .stats > a { background: var(--card); padding: 12px 14px; display: grid; gap: 2px; }
 .stats b { font-family: var(--font-display), sans-serif; font-weight: 400; font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; }
 .stats span { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 
@@ -408,3 +408,37 @@ details.past > summary::before { content: '▸'; color: var(--faint); } details.
 .person-main { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; min-width: 0; flex: 1; text-decoration: none; color: inherit; }
 .person-av { width: 44px; height: 44px; display: grid; place-items: center; background: var(--muted); border: 1px solid var(--line); overflow: hidden; font-family: var(--font-display), sans-serif; font-size: 22px; color: var(--faint); }
 .person-av img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Admin site banner */
+.sitebanner { background: var(--ember); color: #111; font-size: 14px; font-weight: 600; }
+.sitebanner .wrap { padding-block: 8px; }
+.sitebanner a { color: #111; text-decoration: underline; }
+.sb-x { background: none; border: 0; font-size: 22px; line-height: 1; color: #111; cursor: pointer; padding: 0 4px; }
+.f.check { display: flex; flex-direction: row; align-items: center; gap: 8px; align-self: end; padding-bottom: 10px; }
+.f.check input { width: 18px; height: 18px; accent-color: var(--ember); }
+
+/* Admin: attention cards, tappable tiles, people rows, detail panels */
+.admatt { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.admcard { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--ember); text-decoration: none; color: var(--fg); }
+.admcard:hover { border-color: var(--ember); }
+.admic { font-size: 20px; line-height: 1.2; }
+.admtiles a { display: grid; text-decoration: none; color: inherit; }
+.admtiles a:hover b { color: var(--ember); }
+.admplist { display: grid; gap: 1px; background: var(--line2); border: 1px solid var(--line2); }
+.admp { background: var(--card); }
+.admprow { display: grid; grid-template-columns: 44px minmax(0, 1fr) repeat(3, 52px); gap: 10px; align-items: center; padding: 10px 14px; text-decoration: none; color: inherit; }
+.admprow:hover { background: var(--muted); }
+.admpt { display: grid; gap: 2px; min-width: 0; }
+.admpt b, .admpt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admpt span { font-size: 12px; }
+.admpn { display: grid; justify-items: end; }
+.admpn b { font-variant-numeric: tabular-nums; }
+.admpn span { font-family: var(--font-mono), monospace; font-size: 10px; letter-spacing: .08em; color: var(--faint); text-transform: uppercase; }
+.admpd { display: grid; gap: 12px; padding: 4px 14px 16px; }
+.admkv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 14px; }
+.admkv > span { color: var(--faint); }
+.admkv > b { font-weight: 500; overflow-wrap: anywhere; }
+.admerr { gap: 8px; }
+.admstack { margin: 0; max-height: 220px; overflow: auto; font-size: 11px; background: var(--ink, #0c0c0c); border: 1px solid var(--line); padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lbl { font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+@media (max-width: 560px) { .admprow { grid-template-columns: 36px minmax(0, 1fr) repeat(2, 44px); } .admprow .admpn:last-child { display: none; } .admkv { grid-template-columns: 1fr; gap: 2px; } .admkv > b { margin-bottom: 6px; } }

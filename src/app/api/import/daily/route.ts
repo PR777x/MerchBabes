@@ -15,5 +15,11 @@ export async function POST(req: Request) {
     runDigest().catch((e) => ({ sent: 0, skipped: String(e) })),
     clearStockImages().catch((e) => ({ error: String(e) })),
   ]);
+  // Keep per-account page counts 90 days and browser errors 30 days.
+  try {
+    const svc = (await import('@/lib/supabase/admin')).admin();
+    await svc.from('user_screens').delete().lt('day', new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10));
+    await svc.from('app_errors').delete().lt('at', new Date(Date.now() - 30 * 864e5).toISOString());
+  } catch { /* before SQL 0015 */ }
   return json({ ...(data as object), digest, stock_images_cleared: images });
 }

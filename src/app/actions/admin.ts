@@ -1,0 +1,119 @@
+'use server';
+import { requireUser } from '@/lib/supabase/server';
+import { admin, isAdmin } from '@/lib/supabase/admin';
+import { pushTo } from '@/lib/push';
+import { emailHtml } from '@/lib/emailHtml';
+import { env } from '@/lib/env';
+import { text } from '@/lib/format';
+import { back } from './util';
+
+async function requireAdmin(path = '/admin') {
+  const user = await requireUser(path);
+  if (!(await isAdmin(user.id))) back('/', 'Admins only.');
+  return user;
+}
+const safe = (p: string, fallback: string) => (typeof p === 'string' && p.startsWith('/admin') ? p : fallback);
+const linkOk = (l: string) => (l === '' || l.startsWith('/') || l.startsWith('https://') ? l : '');
+
+/* ---------- Banner for everyone ---------- */
+export async function setBanner(form: FormData) {
+  const path = '/admin?tab=tools#banner';
+  await requireAdmin(path);
+  const t = text(form.get('text'), 200), link = linkOk(text(form.get('link'), 300)), days = Math.min(Math.max(Number(form.get('days')) || 7, 1), 90);
+  if (t.length < 3) back(path, 'Write the message first.');
+  const { error } = await admin().from('site_banner').upsert({ id: 1, text: t, link, ends_at: new Date(Date.now() + days * 864e5).toISOString(), updated_at: new Date().toISOString() });
+  if (error) back(path, /site_banner/.test(error.message) ? 'The banner turns on after SQL 0015.' : 'That didn’t save. Try again.');
+  back(path, `Banner is up for ${days} day${days === 1 ? '' : 's'}.`, 'm');
+}
+
+export async function clearBanner() {
+  const path = '/admin?tab=tools#banner';
+  await requireAdmin(path);
+  await admin().from('site_banner').upsert({ id: 1, text: '', link: '', ends_at: null, updated_at: new Date().toISOString() });
+  back(path, 'Banner removed.', 'm');
+}
+
+/* ---------- Message everyone (bell always; phone alert and email optional) ---------- */
+export async function broadcast(mode: 'test' | 'all', form: FormData) {
+  const path = '/admin?tab=tools#broadcast';
+  const me = await requireAdmin(path);
+  const title = text(form.get('title'), 120), body = text(form.get('body'), 600), link = linkOk(text(form.get('link'), 300)) || '/';
+  const push = form.get('push') === 'on', email = form.get('email') === 'on';
+  if (title.length < 2) back(path, 'Add a title.');
+  if (mode === 'all' && String(form.get('confirm') ?? '').trim().toUpperCase() !== 'SEND') back(path, 'Type SEND in the box to message everyone.');
+  const svc = admin();
+  let ids: string[] = [me.id];
+  if (mode === 'all') {
+    ids = [];
+    for (let from = 0; from < 50000; from += 1000) {
+      const { data } = await svc.from('profiles').select('id').eq('banned', false).range(from, from + 999);
+      if (!data?.length) break;
+      ids.push(...data.map((p: { id: string }) => p.id));
+      if (data.length < 1000) break;
+    }
+  }
+  const rows = ids.map((user_id) => ({ user_id, title: title.slice(0, 160), body: body.slice(0, 400), link: link.startsWith('/') ? link : '/', emailed: email }));
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await svc.from('notifications').insert(rows.slice(i, i + 500));
+    if (error && /emailed/.test(error.message)) await svc.from('notifications').insert(rows.slice(i, i + 500).map(({ emailed: _e, ...r }) => r));
+  }
+  if (push) await pushTo(ids, { title, body, link });
+  let mailed = 0;
+  if (email && process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
+    // Email only people who leave the morning email on (that's their consent to news by email).
+    const { data: off } = await svc.from('profiles').select('id').eq('email_digest', false).in('id', ids.slice(0, 5000));
+    const skip = new Set((off ?? []).map((p: { id: string }) => p.id));
+    const url = link.startsWith('/') ? `${env.siteUrl}${link}` : link;
+    for (const uid of ids.filter((x) => !skip.has(x)).slice(0, 2000)) {
+      const { data: u } = await svc.auth.admin.getUserById(uid);
+      const to = u?.user?.email;
+      if (!to) continue;
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, cache: 'no-store',
+        body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: title, text: `${body}\n\n${url}\n\nTurn off news emails: ${env.siteUrl}/me/settings#email`,
+          html: emailHtml({ site: env.siteUrl, kicker: 'News from MerchBabes', title, body, cta: 'Take a look', url, footer: 'News emails go to people with the morning email on.', footerLink: { text: 'Turn them off', url: `${env.siteUrl}/me/settings#email` } }) }),
+      });
+      if (res.ok) mailed++;
+    }
+  }
+  if (mode === 'all') await svc.from('broadcasts').insert({ sent_by: me.id, title, body, link, push, email, recipients: ids.length });
+  back(path, mode === 'test' ? `Test sent to you${push ? ' (bell + phone)' : ' (bell)'}${email ? `, ${mailed ? 'and emailed' : 'email skipped (your morning email is off or email isn’t set up)'}` : ''}.` : `Sent to ${ids.length} accounts${email ? `, ${mailed} emailed` : ''}.`, 'm');
+}
+
+/* ---------- One person ---------- */
+export async function messagePerson(userId: string, returnTo: string, form: FormData) {
+  const path = safe(returnTo, '/admin?tab=people');
+  await requireAdmin(path);
+  const body = text(form.get('body'), 400);
+  if (body.length < 2) back(path, 'Write a message first.');
+  const svc = admin();
+  await svc.from('notifications').insert({ user_id: userId, title: 'Message from the MerchBabes admin', body, link: '/notifications' });
+  await pushTo([userId], { title: 'Message from the MerchBabes admin', body, link: '/notifications' });
+  back(path, 'Sent to their bell (and phone, if alerts are on).', 'm');
+}
+
+/* ---------- Deals: nudge both people on a stalled deal ---------- */
+export async function nudgeDeal(orderId: string, returnTo: string) {
+  const path = safe(returnTo, '/admin?tab=deals');
+  await requireAdmin(path);
+  const svc = admin();
+  const { data: o } = await svc.from('orders').select('id,title,buyer_id,seller_id,status').eq('id', orderId).maybeSingle();
+  if (!o) back(path, 'Deal not found.');
+  const n = (who: 'fan' | 'hero') => ({ title: `Still on? ${o.title}`, body: o.status === 'handed_off'
+    ? (who === 'fan' ? 'Your hero marked this handed over. If you have it, confirm so you both get reputation. If not, tell them in the thread.' : 'Waiting on the fan to confirm. Send them a quick message in the thread.')
+    : 'This deal hasn’t moved in a while. Check the thread and either finish the hand-off or call it off so nobody’s left waiting.', link: `/orders/${o.id}` });
+  await svc.from('notifications').insert([{ user_id: o.buyer_id, ...n('fan') }, { user_id: o.seller_id, ...n('hero') }]);
+  await pushTo([o.buyer_id], n('fan')); await pushTo([o.seller_id], n('hero'));
+  await svc.from('admin_handled').upsert({ key: `deal:${o.id}`, handled_at: new Date().toISOString() });
+  back(path, 'Both people got a reminder.', 'm');
+}
+
+/* ---------- Mark an attention item handled (or bring it back) ---------- */
+export async function setHandled(key: string, handled: boolean, returnTo: string) {
+  const path = safe(returnTo, '/admin');
+  await requireAdmin(path);
+  const k = String(key).slice(0, 200), svc = admin();
+  const { error } = handled ? await svc.from('admin_handled').upsert({ key: k, handled_at: new Date().toISOString() }) : await svc.from('admin_handled').delete().eq('key', k);
+  if (error) back(path, /admin_handled/.test(error.message) ? 'Handled marks turn on after SQL 0015.' : 'That didn’t save.');
+  back(path, handled ? 'Marked handled.' : 'Moved back to the list.', 'm');
+}
