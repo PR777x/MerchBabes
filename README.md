@@ -1,5 +1,7 @@
 # MerchBabes · Phase 5a
 
+> **New here?** Start with [ONBOARDING.md](ONBOARDING.md): how the site is built, how changes go live, and the SQL routine.
+
 The real backend for MerchBabes: accounts, the board, held payments, shipping labels and payouts. Built with Next.js 15, Supabase (Postgres, Auth, Storage), Stripe Connect and Shippo. It deploys to Vercel.
 
 > **Status.** Live at merchbabes.com on Firebase App Hosting. The database rules pass 222 automated checks against Postgres 16, and every push to `main` is type-checked and built by GitHub Actions before Firebase rolls it out.
