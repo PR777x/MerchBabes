@@ -53,12 +53,16 @@ edit → push to main → GitHub Actions "Lockfile and build check" (tests, type
 
 ## Database changes (the SQL routine)
 
-Every database change is a numbered file in `supabase/migrations/` (0001 → 0016 so far). They are **not applied automatically**:
+Every database change is a numbered file in `supabase/migrations/` (0001 → 0017 so far). They are **not applied automatically**:
 
-1. Write the next file, e.g. `0017_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`).
+1. Write the next file, e.g. `0018_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`). **End it with the log line**, so Admin → Changes knows it was run:
+   ```sql
+   insert into public.migration_log (name) values ('0018_something') on conflict (name) do nothing;
+   ```
 2. Add it to `supabase/tests/run.sh` (it runs every migration twice to prove that) and add checks for the new rules at the bottom.
 3. Run the tests locally (below), push the code.
 4. Paste the whole file into **Supabase → SQL Editor → New query → Run**.
+5. Check **Admin → Changes**: the file should flip from “Not run yet” to “Run”. The Overview flags any SQL file that’s in the live code but hasn’t been run.
 
 Write the app code so it **degrades quietly before the SQL is pasted** (catch the "table doesn't exist" error and show "turns on after the latest database update"), because code deploys before anyone pastes SQL.
 
@@ -83,7 +87,7 @@ Phone alerts need `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; withou
 
 ### Database rule tests
 
-`supabase/tests/run.sh` runs 222 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
+`supabase/tests/run.sh` runs 225 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
 
 ---
 
@@ -123,7 +127,7 @@ src/app/                 pages (one folder per URL)
   wants/ drops/ orders/  listings and deal pages
   tonight/               show night mode
   me/ u/ people/         My Pass, profiles, people search and follows
-  admin/                 admin tabs: Overview, People, Deals, Listings, Traffic, Health, Tools
+  admin/                 admin tabs: Overview, People, Deals, Listings, Traffic, Health, Changes, Tools
   actions/               server actions (every form posts to one of these)
   api/                   import routes, Pit Log sync, page counter, error log, calendar feed, push, exports
 src/lib/                 shared logic
@@ -148,6 +152,7 @@ scripts/                 Ticketmaster import (+ tests)
 ## Where to look when something breaks
 
 1. **Admin → Health**: service status, browser errors grouped with the page and the code line.
+   **Admin → Changes**: every push (who, when, whether its checks passed, which one is live) and which SQL files have been run.
 2. **Firebase console → App Hosting → Logs**: server errors (a "Page crashed … digest XYZ" in Health matches a line here).
 3. **GitHub → Actions**: CI and the daily import.
 4. **Supabase → Logs**: database and sign-in errors.

@@ -456,3 +456,5 @@ details.past > summary::before { content: '▸'; color: var(--faint); } details.
 .ngrid-box input:disabled { opacity: .35; cursor: not-allowed; }
 .ngrid-row.is-off b { color: var(--faint); }
 @media (max-width: 420px) { .ngrid-row { grid-template-columns: minmax(0, 1fr) repeat(3, 44px); padding: 10px 8px; } }
+.li.chg { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; }
+@media (max-width: 520px) { .li.chg { grid-template-columns: 32px minmax(0, 1fr); } .li.chg > .row { grid-column: 2; justify-content: flex-start !important; } }

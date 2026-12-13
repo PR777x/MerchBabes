@@ -14,6 +14,7 @@ import { AdminPeople } from './People';
 import { AdminDeals } from './Deals';
 import { AdminTools } from './Tools';
 import { AdminHealth } from './Health';
+import { AdminChanges } from './Changes';
 import { errorGroups, handledSet, loadDeals, scamMessages, unmatchedWants, every, etDay } from '@/lib/adminData';
 
 export default async function Admin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -21,11 +22,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   if (!(await isAdmin(user.id))) notFound();
   const sp = await searchParams;
   const legacy = sp.tab === 'users' ? 'people' : sp.tab;
-  const tab = ['people', 'deals', 'listings', 'traffic', 'health', 'tools'].includes(String(legacy)) ? String(legacy) : 'queue';
+  const tab = ['people', 'deals', 'listings', 'traffic', 'health', 'changes', 'tools'].includes(String(legacy)) ? String(legacy) : 'queue';
   const svc = admin();
   const tabs = (
     <nav className="tabs" aria-label="Admin">
-      {[['queue', 'Overview'], ['people', 'People'], ['deals', 'Deals'], ['listings', 'Listings'], ['traffic', 'Traffic'], ['health', 'Health'], ['tools', 'Tools']].map(([k, l]) => (
+      {[['queue', 'Overview'], ['people', 'People'], ['deals', 'Deals'], ['listings', 'Listings'], ['traffic', 'Traffic'], ['health', 'Health'], ['changes', 'Changes'], ['tools', 'Tools']].map(([k, l]) => (
         <Link key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} href={k === 'queue' ? '/admin' : `/admin?tab=${k}`}>{l}</Link>))}
     </nav>
   );
@@ -33,6 +34,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   if (tab === 'deals') return <AdminDeals sp={sp} tabs={tabs} />;
   if (tab === 'health') return <AdminHealth sp={sp} tabs={tabs} />;
   if (tab === 'tools') return <AdminTools sp={sp} tabs={tabs} />;
+  if (tab === 'changes') return <AdminChanges sp={sp} tabs={tabs} />;
   if (tab === 'listings') return <AdminListings sp={sp} tabs={tabs} />;
   if (tab === 'traffic') return <AdminTraffic tabs={tabs} />;
   const count = async (q: any) => (await q).count ?? 0;
@@ -89,6 +91,11 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   if (locked?.length) att.push(['/admin?tab=deals&view=live', '🔒', `${locked.length} hand-off code${locked.length > 1 ? 's' : ''} locked after 5 wrong tries`, 'Could be a typo, or someone without the item']);
   if (rejected?.length) att.push(['/admin?tab=deals&view=live', '📷', `${rejected.length} photo check${rejected.length > 1 ? 's' : ''} rejected this week`, 'Hero showed the wrong item; usually sorted in the thread']);
   if (errs24.length) att.push(['/admin?tab=health#errors', '⚠️', `${errs24.reduce((a, g) => a + g.n, 0)} app error${errs24.length > 1 ? 's' : ''} in the last day`, errs24[0].msg.slice(0, 90)]);
+  const { data: logRows, error: logErr } = await svc.from('migration_log').select('name');
+  const shippedSql = (process.env.MB_MIGRATIONS || '').split(',').filter(Boolean);
+  const sqlWaiting = logErr ? [] : shippedSql.filter((m) => !(logRows ?? []).some((r: { name: string }) => r.name === m));
+  if (logErr) att.push(['/admin?tab=changes#sql', '🗄️', 'Start tracking SQL files', 'Paste 0017_migration_log.sql into Supabase → SQL Editor']);
+  if (sqlWaiting.length) att.push(['/admin?tab=changes#sql', '🗄️', `${sqlWaiting.length} SQL file${sqlWaiting.length > 1 ? 's' : ''} not run in Supabase yet`, sqlWaiting.join(', ')]);
   if (syncAge === null || syncAge > 30) att.push(['/admin?tab=health', '📅', 'Daily show import is overdue', lastSync ? `Last saved ${fmtWhen(lastSync)}` : 'Never ran']);
   type Rep = { id: string; target_kind: 'want' | 'drop' | 'user' | 'show'; target_id: string; reason: string; created_at: string };
   const openReports = (reports ?? []) as Rep[];
