@@ -11,7 +11,7 @@ export default async function Image({ params }: { params: { id: string } | Promi
   const { data: w } = await publicDb().from('wants').select('artist,item,max_cents,show_name,city,show_date').eq('id', id).maybeSingle();
   return listingCard({
     kicker: 'WANTED', artist: w?.artist ?? 'MerchBabes', item: w?.item ?? 'Fans grab concert merch for fans',
-    price: w?.max_cents ? `up to ${usd(w.max_cents)}` : 'Open bounty',
+    price: w?.max_cents ? `up to ${usd(w.max_cents)}` : 'Any price',
     meta: [w?.show_name, w?.city, w?.show_date ? fmtDate(w.show_date) : ''].filter(Boolean).join(' · '),
   });
 }

@@ -25,3 +25,31 @@ export function buildCatalog(
     key, name: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0], cents: median(e.cents), seen: e.seen, last: e.last, photo: e.photo, soldOutAt: e.out.size,
   })).sort((a, b) => b.seen - a.seen || b.last.localeCompare(a.last)).slice(0, 18);
 }
+
+export type TablePrice = { cents: number; reports: number; scope: 'show' | 'tour' };
+type Q = { from: (t: string) => any };
+
+/**
+ * What fans reported paying at the merch table for this item: at its show when we have reports,
+ * otherwise across the band's shows in the last six months. Null when nobody has reported it.
+ * Listings show it next to the asking price, so a fair markup for the run is easy to see.
+ */
+export async function tablePrice(s: Q, artist: string, item: string, showId?: string | null): Promise<TablePrice | null> {
+  const want = norm(item);
+  if (!want || !artist.trim()) return null;
+  const same = (x: string) => { const k = norm(x); return !!k && (k === want || (k.length >= 4 && want.length >= 4 && (k.includes(want) || want.includes(k)))); };
+  const pick = (rows: { item: string; price_cents: number }[] | null) => (rows ?? []).filter((r) => same(r.item)).map((r) => r.price_cents);
+  if (showId) {
+    const { data } = await s.from('merch_prices').select('item,price_cents').eq('show_id', showId).limit(200);
+    const c = pick(data);
+    if (c.length) return { cents: median(c)!, reports: c.length, scope: 'show' };
+  }
+  const key = artist.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`);
+  const since = new Date(Date.now() - 183 * 864e5).toISOString().slice(0, 10);
+  const { data: shows } = await s.from('shows').select('id').neq('status', 'removed').like('lineup_key', `%|${key}|%`).gte('starts_on', since).limit(300);
+  const ids = ((shows ?? []) as { id: string }[]).map((x) => x.id);
+  if (!ids.length) return null;
+  const { data } = await s.from('merch_prices').select('item,price_cents').in('show_id', ids).limit(1000);
+  const c = pick(data);
+  return c.length ? { cents: median(c)!, reports: c.length, scope: 'tour' } : null;
+}

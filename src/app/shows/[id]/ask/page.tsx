@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { heroesAt } from '@/lib/going';
 import { notFound } from 'next/navigation';
 import { db, requireUser } from '@/lib/supabase/server';
 import { askHero } from '@/app/actions/showday';
@@ -16,13 +17,13 @@ export default async function Ask({ params, searchParams }: { params: Promise<{ 
   const user = await requireUser(`/shows/${id}/ask${heroId ? `?hero=${heroId}` : ''}`);
   if (!heroId) notFound();
   const s = await db();
-  const [{ data: e }, { data: g }] = await Promise.all([
+  const [{ data: e }, heroes] = await Promise.all([
     s.from('shows').select('id,name,lineup,starts_on,ends_on,venue,city,status').eq('id', id).maybeSingle(),
-    s.from('show_going').select('can_grab').eq('show_id', id).eq('user_id', heroId).maybeSingle(),
+    heroesAt(s, id),
   ]);
   if (!e || e.status !== 'listed') notFound();
   const { names } = await people([heroId]);
-  const ok = !!g?.can_grab && heroId !== user.id;
+  const ok = heroes.some((h) => h.user_id === heroId) && heroId !== user.id;
   return (
     <div className="wrap page" style={{ maxWidth: 640 }}>
       <Link className="mono faint" href={`/shows/${id}`} style={{ textDecoration: 'none' }}>← {e.name}</Link>

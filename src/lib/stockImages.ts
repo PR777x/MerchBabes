@@ -1,13 +1,16 @@
 import 'server-only';
 import { admin } from '@/lib/supabase/admin';
 
-/** Ticketmaster's genre stand-in photos (served from /dam/c/), and Deezer's blank silhouette. */
-export const isStockImage = (u: string | null | undefined) => !!u && (/ticketm\.net\/dam\/c\//i.test(u) || /dzcdn\.net\/images\/artist\/\/|\/artist\/\/\d+x\d+/i.test(u));
+/**
+ * Photos we don't show as a band's photo: Ticketmaster's genre stand-ins (served from /dam/c/), and anything from Deezer,
+ * whose API terms don't allow commercial use or keeping copies. The daily job clears these so a Commons photo can fill in.
+ */
+export const isStockImage = (u: string | null | undefined) => !!u && (/ticketm\.net\/dam\/c\//i.test(u) || /dzcdn\.net\//i.test(u));
 
 /**
  * Clears stand-in photos from band profiles and show posters: anything from Ticketmaster's genre set,
  * and any photo shared by 3+ different bands (a real band photo belongs to one band).
- * Bands it clears get re-checked, so their real Deezer photo fills in the next time their page opens.
+ * Bands it clears get re-checked, so a Wikimedia Commons photo fills in the next time their page opens.
  */
 export async function clearStockImages() {
   const svc = admin();

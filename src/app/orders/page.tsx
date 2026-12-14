@@ -23,9 +23,9 @@ export default async function Orders({ searchParams }: { searchParams: Promise<R
   ) : <p className="dim" style={{ margin: 0 }}>{empty}</p>;
   return (
     <div className="wrap page">
-      <h1>Orders</h1>
+      <h1>Your deals</h1>
       <Banner sp={sp} />
-      <h2>Buying</h2>{list(buying, 'Nothing yet. Accept a hero’s offer or get a drop claim accepted to start an order.')}
+      <h2>Buying</h2>{list(buying, 'Nothing yet. Accept a hero’s offer or get a drop claim accepted to start a deal.')}
       <h2>Selling</h2>{list(selling, 'Nothing yet. Offer to grab a want, or post a hero drop.')}
     </div>
   );

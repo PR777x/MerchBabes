@@ -5,7 +5,7 @@ import { admin } from '@/lib/supabase/admin';
 import { notify } from '@/lib/notify';
 import { text, toCents, usd } from '@/lib/format';
 import { SIZES } from '@/components/ui';
-import { back, friendly, overLimit } from './util';
+import { back, friendly, overLimit, requireAdult } from './util';
 
 const safe = (p: string, fallback: string) => (p.startsWith('/') && !p.startsWith('//') ? p : fallback);
 
@@ -46,6 +46,7 @@ export async function reportStock(showId: string, returnTo: string, form: FormDa
 export async function askHero(showId: string, heroId: string, form: FormData) {
   const path = `/shows/${showId}/ask?hero=${heroId}`;
   const user = await requireUser(path);
+  await requireAdult(await db(), path);
   const item = text(form.get('item'), 120), size = String(form.get('size') ?? 'None'), note = text(form.get('note'), 400);
   const max = toCents(form.get('max'));
   if (item.length < 2) back(path, 'Say what you want them to grab.');

@@ -23,7 +23,7 @@ This page is the quick start for working on it. The [README](README.md) goes dee
 | **GitHub Actions** | CI on every push; daily show import | `.github/workflows/` |
 | **Resend** | Email (notices, morning roundup, sign-in links via Supabase SMTP) | Resend dashboard |
 | **Ticketmaster Discovery API** | Imports shows, tours and cons every morning | `scripts/import-shows.mjs` |
-| **Deezer + Wikipedia** | Band photos and bios, fetched when a band page is opened | `src/lib/artists.ts` |
+| **Wikipedia + Wikidata/Commons** | Band bios and photos (freely licensed, credited on the band page), fetched when a band page is opened | `src/lib/artists.ts` |
 | **Web push (VAPID)** | Phone alerts | `src/lib/push.ts`, `public/sw.js` |
 | **Pit Log** (thepitlog.com, separate repo) | Syncs show listings both ways for linked accounts | `src/lib/pitlog.ts`, `/api/pitlog/sync` |
 
@@ -53,11 +53,11 @@ edit → push to main → GitHub Actions "Lockfile and build check" (tests, type
 
 ## Database changes (the SQL routine)
 
-Every database change is a numbered file in `supabase/migrations/` (0001 → 0017 so far). They are **not applied automatically**:
+Every database change is a numbered file in `supabase/migrations/` (0001 → 0018 so far). They are **not applied automatically**:
 
-1. Write the next file, e.g. `0018_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`). **End it with the log line**, so Admin → Changes knows it was run:
+1. Write the next file, e.g. `0019_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`). **End it with the log line**, so Admin → Changes knows it was run:
    ```sql
-   insert into public.migration_log (name) values ('0018_something') on conflict (name) do nothing;
+   insert into public.migration_log (name) values ('0019_something') on conflict (name) do nothing;
    ```
 2. Add it to `supabase/tests/run.sh` (it runs every migration twice to prove that) and add checks for the new rules at the bottom.
 3. Run the tests locally (below), push the code.
@@ -87,7 +87,7 @@ Phone alerts need `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; withou
 
 ### Database rule tests
 
-`supabase/tests/run.sh` runs 225 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
+`supabase/tests/run.sh` runs 248 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
 
 ---
 

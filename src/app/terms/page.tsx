@@ -9,7 +9,7 @@ export default async function Terms() {
     <LegalPage title="Terms of use">
       <p>These terms are an agreement between you and {OPERATOR} (“MerchBabes,” “we”). By creating an account or using the site, you agree to them and to the <a href="/rules">House rules</a>.</p>
       <h2>1. Who can use MerchBabes</h2>
-      <p>You must be at least 18 and able to form a binding contract. One account per person. You’re responsible for activity on your account.</p>
+      <p>You must be at least 18 and able to form a binding contract, and you confirm that when you join. One account per person. You’re responsible for activity on your account.</p>
       <h2>2. What MerchBabes is</h2>
       <p>MerchBabes is a marketplace that connects fans who want merchandise (“fans”) with people who can get it (“heroes”). Heroes, not MerchBabes, are the sellers. We don’t own, inspect or guarantee any item, and we don’t employ heroes.</p>
       {pay ? <>
@@ -27,13 +27,17 @@ export default async function Terms() {
       <h2>5. Addresses and contact details</h2>
       <p>Share an address, phone number or payment handle only in a private deal thread, and only use someone else’s to complete that deal.</p>
       </>}
-      <h2>6. Your content</h2>
+      <h2>6. Show information and pricing</h2>
+      <p>Show dates, venues and ticket links come from Ticketmaster and from members, and can be wrong or change. Check with the venue or ticket seller before you rely on them. Prices on MerchBabes are set by members. Listings show the merch-table price fans reported, when there is one, next to the asking price. Price fairly, as the <a href="/rules">House rules</a> describe.</p>
+      <h2>7. Your content</h2>
       <p>You keep ownership of what you post. You give MerchBabes permission to display it on the site to run the service. Don’t post anything you don’t have the right to share.</p>
-      <h2>7. Suspension</h2>
-      <p>We can remove listings or suspend accounts that break these terms or the House rules, or that put other people at risk. Orders already paid are still resolved under section 4.</p>
-      <h2>8. No warranties; limits on liability</h2>
+      <h2>8. Suspension and leaving</h2>
+      <p>We can remove listings or suspend accounts that break these terms or the House rules, or that put other people at risk. Orders already paid are still resolved under section 4. You can delete your account any time in Settings once your open deals are finished or cancelled.</p>
+      <h2>9. Meeting in person</h2>
+      <p>Hand-offs happen between members, not with MerchBabes. Meet in a public place, like the venue’s merch line. You’re responsible for your own safety and for following the venue’s rules.</p>
+      <h2>10. No warranties; limits on liability</h2>
       <p>MerchBabes is provided “as is.” To the extent the law allows, we aren’t liable for indirect or consequential damages, and our total liability for any claim is limited to the fees you paid us in the 12 months before it.</p>
-      <h2>9. Changes and contact</h2>
+      <h2>11. Changes and contact</h2>
       <p>We may update these terms and will post the new date above. Continued use means you accept them. These terms are governed by the laws of {STATE}. Questions: {CONTACT}.</p>
     </LegalPage>
   );

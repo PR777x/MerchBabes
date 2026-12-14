@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { currentUser, db } from '@/lib/supabase/server';
 import { cleanSearch, liveDateFilter } from '@/lib/board';
-import { ARTIST_COLS, LINK_LABEL, enrichArtist, slugify, type Artist } from '@/lib/artists';
+import { ARTIST_COLS, LINK_LABEL, enrichArtist, photoCredit, slugify, type Artist } from '@/lib/artists';
 import { SHOW_COLS, dateRange, doorsLabel, todayISO, type Show } from '@/lib/shows';
 import { usd, fmtDate } from '@/lib/format';
 import { Banner, Stamp, initials } from '@/components/ui';
@@ -63,7 +63,7 @@ export default async function Band({ params, searchParams }: Props) {
       <Link className="mono faint" href="/bands" style={{ textDecoration: 'none' }}>← Bands</Link>
       <Banner sp={sp} />
       <section className="band-head">
-        <div className="band-img">{a?.image_url ? <img src={a.image_url} alt={`${name}`} referrerPolicy="no-referrer" /> : <span>{initials(name)}</span>}</div>
+        <div className="band-img">{a?.image_url ? <img src={a.image_url} alt={`${name}`} referrerPolicy="no-referrer" /> : <span>{initials(name)}</span>}{photoCredit(a?.image_url) && <a className="credit" href={photoCredit(a?.image_url)!} target="_blank" rel="noopener noreferrer">Photo · Wikimedia Commons</a>}</div>
         <div style={{ minWidth: 0, display: 'grid', gap: 10, alignContent: 'end' }}>
           <span className="mono" style={{ color: 'var(--ember)' }}>{a?.genre || 'Band'}</span>
           <h1 style={{ fontSize: 'clamp(44px,8vw,96px)', overflowWrap: 'anywhere' }}>{name}</h1>
@@ -71,7 +71,6 @@ export default async function Band({ params, searchParams }: Props) {
             <span><b>{dates.length}</b> upcoming date{dates.length === 1 ? '' : 's'}</span>
             <span><b>{(wants?.length ?? 0) + (drops?.length ?? 0)}</b> merch listings</span>
             {!!a?.followers && <span><b>{a.followers}</b> following here</span>}
-            {!!a?.fans && <span><b>{a.fans.toLocaleString()}</b> Deezer fans</span>}
           </div>
           <div className="row">
             <FollowButton artist={name} following={followed.has(key)} returnTo={here} signedIn={!!user} />
@@ -125,7 +124,7 @@ export default async function Band({ params, searchParams }: Props) {
         : <p className="dim" style={{ margin: 0 }}>No drops for {name} right now.</p>}
       <h2>Fans want · {wants?.length ?? 0}</h2>
       {wants?.length ? <div className="list">{wants.map((w: any) => (
-        <Link key={w.id} className="li" href={`/wants/${w.id}`}><div><div className="t">{w.item}</div><div className="s">{w.artist} · {w.max_cents ? `up to ${usd(w.max_cents)}` : 'open bounty'}{w.city ? ` · ${w.city}` : ''}{w.show_date ? ` · ${fmtDate(w.show_date)}` : ''}</div></div><Stamp s={w.status} /></Link>))}</div>
+        <Link key={w.id} className="li" href={`/wants/${w.id}`}><div><div className="t">{w.item}</div><div className="s">{w.artist} · {w.max_cents ? `up to ${usd(w.max_cents)}` : 'any price'}{w.city ? ` · ${w.city}` : ''}{w.show_date ? ` · ${fmtDate(w.show_date)}` : ''}</div></div><Stamp s={w.status} /></Link>))}</div>
         : <p className="dim" style={{ margin: 0 }}>No open wants for {name}. Going to a show? Post a drop and fans can claim it.</p>}
       {dates.some((e) => e.ticket_url) && <p className="faint" style={{ margin: 0, fontSize: 12 }}>Tour dates and ticket links from Ticketmaster.</p>}
     </div>

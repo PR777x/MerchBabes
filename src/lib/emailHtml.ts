@@ -24,7 +24,7 @@ export function kickerFor(path: string) {
 
 export type EmailItem = { title: string; body?: string; url: string };
 
-export function emailHtml(o: { site: string; kicker: string; title: string; body: string; cta?: string; url?: string; items?: EmailItem[]; footer: string; footerLink?: { text: string; url: string } }) {
+export function emailHtml(o: { site: string; kicker: string; title: string; body: string; cta?: string; url?: string; items?: EmailItem[]; footer: string; footerLink?: { text: string; url: string }; unsub?: string }) {
   const site = o.site.replace(/\/$/, '');
   const preheader = esc(o.body.replace(/\s+/g, ' ').slice(0, 120));
   const button = o.cta && o.url ? `
@@ -68,7 +68,7 @@ export function emailHtml(o: { site: string; kicker: string; title: string; body
       </td></tr>
       <tr><td style="padding:16px 4px 0;font-family:${MONO};font-size:11px;letter-spacing:1px;line-height:1.7;color:${C.faint}">
         CAN&rsquo;T MAKE THE SHOW? A FAN IN THE PIT CAN.<br>
-        <span style="font-family:${BODY};letter-spacing:0;font-size:12px">${esc(o.footer)}${o.footerLink ? ` <a href="${esc(o.footerLink.url)}" style="color:${C.faint};text-decoration:underline">${esc(o.footerLink.text)}</a>` : ''}</span>
+        <span style="font-family:${BODY};letter-spacing:0;font-size:12px">${esc(o.footer)}${o.footerLink ? ` <a href="${esc(o.footerLink.url)}" style="color:${C.faint};text-decoration:underline">${esc(o.footerLink.text)}</a>` : ''}${o.unsub ? ` · <a href="${esc(o.unsub)}" style="color:${C.faint};text-decoration:underline">Unsubscribe</a>` : ''}</span>
       </td></tr>
     </table>
   </td></tr>

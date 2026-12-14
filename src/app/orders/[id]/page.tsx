@@ -72,7 +72,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
 
   return (
     <div className="wrap page">
-      <Link className="mono faint" href="/orders" style={{ textDecoration: 'none' }}>← Orders</Link>
+      <Link className="mono faint" href="/orders" style={{ textDecoration: 'none' }}>← Deals</Link>
       <Banner sp={sp} />
       <div className="sheet">
         <div style={{ display: 'grid', gap: 18 }}>
@@ -102,6 +102,17 @@ export default async function OrderPage({ params, searchParams }: Props) {
                 <tr className="total"><td>Total</td><td>{usd(o.total_cents)}</td></tr>
               </> : <tr className="total"><td>You receive</td><td>{usd(o.item_cents)}</td></tr>}
             </tbody></table>
+          </section>}
+
+          {/* ----- paying safely (beta: money goes person to person, so lead with in-person) ----- */}
+          {live && isBuyer && o.status === 'awaiting_handoff' && <section className="panel" id="pay-safely">
+            <h3>Paying safely</h3>
+            {!trust[other]?.deals && <div className="notice warn" style={{ margin: 0 }}><b>{names[o.seller_id] ?? 'This hero'} hasn’t finished a deal on MerchBabes yet.</b> That’s fine for a hand-off at the show. If they’re shipping it, pay only with buyer protection, and check their profile and reviews first.</div>}
+            <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
+              <li><b>Safest: meet at the show.</b> Pay when the merch is in your hands, then show your hand-off code. The merch line or the venue lobby is fine.</li>
+              <li><b>Shipping?</b> Pay with PayPal Goods &amp; Services or a credit card, so you can get your money back if it never arrives. Ask for the tracking number.</li>
+              <li><b>Never</b> pay with Friends &amp; Family, Venmo, Zelle, Cash App, gift cards, crypto or a wire to someone you haven’t met. Those can’t be reversed.</li>
+            </ol>
           </section>}
 
           {/* ----- hand-off code ----- */}

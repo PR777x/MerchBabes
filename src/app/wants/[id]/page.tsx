@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import { tablePrice } from '@/lib/catalog';
+import { TablePriceNote } from '@/components/TablePrice';
+import { heroesAt } from '@/lib/going';
 import Link from 'next/link';
 import { bandHref } from '@/lib/slug';
 import { notFound } from 'next/navigation';
@@ -49,10 +52,11 @@ export default async function WantPage({ params, searchParams }: Props) {
   const pending = offers.filter((o) => o.status === 'pending').sort((a, b) => (p.rep[b.hero_id]?.hero ?? 0) - (p.rep[a.hero_id]?.hero ?? 0));
   const path = `/wants/${id}`;
   const followed = await followedSet(s, user?.id, [w.artist]);
-  const [{ data: matches }, { count: grabbers }] = await Promise.all([
+  const [{ data: matches }, grabbers] = await Promise.all([
     s.from('drops').select('id,item,price_cents,qty,city,hero_id').eq('status', 'available').ilike('artist', w.artist.trim().replace(/[\\%_]/g, (c: string) => `\\${c}`)).neq('hero_id', w.owner_id).order('created_at', { ascending: false }).limit(6),
-    user && w.show_id ? s.from('show_going').select('user_id', { count: 'exact', head: true }).eq('show_id', w.show_id).eq('can_grab', true) : Promise.resolve({ count: 0 }),
+    user && w.show_id ? heroesAt(s, w.show_id).then((h) => h.filter((x) => x.user_id !== w.owner_id).length) : Promise.resolve(0),
   ]);
+  const tp = await tablePrice(s, w.artist, w.item, w.show_id);
   const canPost = !!user && (mine || !!myOffer) && !['fulfilled', 'cancelled', 'removed'].includes(w.status);
   const canOffer = !pay || !!me?.payouts_ready;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -72,6 +76,7 @@ export default async function WantPage({ params, searchParams }: Props) {
           <h1>{w.artist}</h1>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{w.item}</div>
           <div className="stub"><div><div className="mono">Max to the hero</div><div className="big">{w.max_cents ? usd(w.max_cents) : 'Open'}</div></div><div style={{ textAlign: 'right' }}><div className="mono">Size</div><div className="big">{w.size}</div></div></div>
+          <TablePriceNote tp={tp} asking={w.max_cents} kind="want" />
 
           {mine && showPassed && <section className="panel rollover">
             <h3>That show has passed. Keep looking?</h3>

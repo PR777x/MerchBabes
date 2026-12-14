@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { db, requireUser } from '@/lib/supabase/server';
 import { uploadPhoto } from '@/lib/photos';
 import { text, toCents } from '@/lib/format';
-import { back, friendly, overLimit } from './util';
+import { back, friendly, overLimit, requireAdult } from './util';
 import { paymentsOn } from '@/lib/settings';
 import { notify } from '@/lib/notify';
 import { alertNewDrop, alertNewWant } from '@/lib/alerts';
@@ -19,7 +19,7 @@ function readWant(form: FormData, path: string) {
   if (!artist || !item) back(path, 'Add the artist and the item.');
   const maxRaw = String(form.get('max') ?? '').trim();
   const max = maxRaw ? toCents(maxRaw) : null;
-  if (maxRaw && !max) back(path, 'Enter the bounty as a dollar amount, like 85.');
+  if (maxRaw && !max) back(path, 'Enter your max price as a dollar amount, like 85.');
   const size = SIZES.includes(String(form.get('size'))) ? String(form.get('size')) : 'None';
   return {
     artist, item, size, max_cents: max, show_name: text(form.get('show'), 100), show_date: date(form.get('date')),
@@ -50,6 +50,7 @@ async function newPhotos(s: Awaited<ReturnType<typeof db>>, userId: string, form
 export async function postWant(form: FormData) {
   const user = await requireUser('/wants/new');
   const s = await db();
+  await requireAdult(s, '/wants/new');
   const w = await tieShow(s, form, readWant(form, '/wants/new'));
   if (await overLimit(s, 'wants', 'owner_id', user.id, 10)) back('/wants/new', 'You’ve posted a lot in the last hour. Try again later.');
   const { data: dup } = await s.from('wants').select('id').eq('owner_id', user.id).eq('status', 'open').ilike('artist', w.artist).ilike('item', w.item).limit(1);
@@ -89,6 +90,7 @@ export async function setWantStatus(wantId: string, status: 'open' | 'cancelled'
 
 export async function makeOffer(wantId: string, form: FormData) {
   const user = await requireUser(`/wants/${wantId}`);
+  await requireAdult(await db(), `/wants/${wantId}`);
   const price = toCents(form.get('price'));
   if (!price) back(`/wants/${wantId}`, 'Enter your price as a dollar amount.');
   const s = await db();
@@ -145,6 +147,7 @@ function readDrop(form: FormData, path: string) {
 export async function postDrop(form: FormData) {
   const user = await requireUser('/drops/new');
   const s = await db();
+  await requireAdult(s, '/drops/new');
   const dr = await tieShow(s, form, readDrop(form, '/drops/new'));
   if (await paymentsOn()) {
     const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
@@ -191,6 +194,7 @@ export async function setDropStatus(dropId: string, status: 'available' | 'close
 export async function claimDrop(dropId: string, form: FormData) {
   const user = await requireUser(`/drops/${dropId}`);
   const s = await db();
+  await requireAdult(s, `/drops/${dropId}`);
   const { data: d } = await s.from('drops').select('price_cents,accept_offers').eq('id', dropId).maybeSingle();
   if (!d) back('/', 'That drop isn’t available.');
   if (await overLimit(s, 'claims', 'fan_id', user.id, 30)) back(`/drops/${dropId}`, 'You’ve sent a lot of claims in the last hour. Try again later.');
@@ -261,9 +265,11 @@ export async function saveWelcome(next: string, form: FormData) {
   if (/^fan_[0-9a-f]{12}$/.test(handle)) back(back_, 'Pick your own handle.');
   const display = text(form.get('display_name'), 60);
   if (!display) back(back_, 'Add the name people will see.');
+  if (form.get('adult') !== 'on') back(back_, 'MerchBabes is for people 18 and older. Tick the box to confirm.');
   const s = await db();
   const { error } = await s.from('profiles').update({ handle, display_name: display, home_metro: text(form.get('home_metro'), 60), bio: text(form.get('bio'), 200) }).eq('id', user.id);
   if (error) back(back_, error.code === '23505' ? 'That handle is taken. Try another.' : friendly(error));
+  await s.rpc('confirm_adult', {}); // the form's required "I'm 18 or older" box; quietly skipped before SQL 0018
   // Optional starter follows: "Ghost, Spiritbox" → up to 10 bands. Ignored if follows aren't set up yet.
   const bands = [...new Map(String(form.get('bands') ?? '').split(/[,\n]/).map((b) => b.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).map((b) => [b.toLowerCase(), b] as const)).values()].slice(0, 10);
   if (bands.length) await s.from('follows').insert(bands.map((artist) => ({ user_id: user.id, artist })));

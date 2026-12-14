@@ -84,6 +84,16 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
     return qs ? `/?${qs}` : '/';
   };
 
+  // An empty board (launch week, or a quiet tab) leads with what's coming up instead of a blank grid.
+  const emptyBoard = !list.length && !q && !filtersOn;
+  const circuit = upcoming?.length ? (
+        <section style={{ display: 'grid', gap: 10 }} aria-label="Upcoming shows">
+          <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 28 }}>On the circuit</h2><Link className="mono" href="/shows" style={{ color: 'var(--ember)' }}>All shows →</Link></div>
+          <div className="circuit">{(upcoming as Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'venue' | 'city' | 'going_count'>[]).map((e) => (
+            <Link key={e.id} href={`/shows/${e.id}`}><DateStub date={e.starts_on} end={e.ends_on} /><div style={{ minWidth: 0 }}><div className="display" style={{ fontSize: 22 }}>{e.name}</div><div className="dim" style={{ fontSize: 13 }}>{e.city} · {dateRange(e)} · {e.going_count} going</div></div></Link>))}</div>
+        </section>
+  ) : null;
+
   return (
     <>
       <section className="stage"><div className="wrap page" style={{ paddingBottom: 0, gap: 14 }}>
@@ -94,21 +104,24 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
           <li><b>A hero at the show</b> offers to grab it.</li>
           <li><b>Confirm it arrived.</b> You both earn reputation.</li>
         </ol>
-        <div className="row"><Link className="btn" href="/wants/new">Post a want</Link><Link className="btn ghost" href="/drops/new">Post a hero drop</Link>{!user && <Link className="btn ghost" href="/login">Sign in or join free</Link>}</div>
+        {/* Signed out: one button per side of the board, no jargon. Heroes start from the show they're going to. */}
+        <div className="row">{user
+          ? <><Link className="btn" href="/wants/new">Post a want</Link><Link className="btn ghost" href="/drops/new">Post a drop</Link></>
+          : <><Link className="btn" href="/wants/new">Post a want</Link><Link className="btn ghost" href="/shows">I’m going to a show</Link></>}</div>
         {!user && <div className="pitch" aria-label="Why MerchBabes">
           <div><b>Follow your bands</b><span>Tour dates load in on their own. Get a heads-up when a band you follow books a show near you, or a fan drops their merch.</span></div>
           <div><b>Going anyway? Be a hero.</b><span>Say you’re going and that you can grab. Fans ask you directly, you agree a price, and you both earn reputation.</span></div>
           <div><b>Show night mode</b><span>On show day: what fans want, who you’re handing off to, and a live price board for the merch table.</span></div>
           <div><b>Logs with Pit Log</b><span>Track shows on thepitlog.com? Link it and your shows show up here too.</span></div>
         </div>}
-        {!user && <p className="faint" style={{ margin: 0, fontSize: 13 }}>Free during beta. Deals are arranged directly between fans; meet at the show or ship with tracking. <Link href="/rules" style={{ color: 'var(--ember)' }}>House rules</Link></p>}
+        {!user && <p className="faint" style={{ margin: 0, fontSize: 13 }}>Free during beta, for fans 18 and over. Starting with shows in PA, NJ, NY, DE, MD and DC. Deals are arranged directly between fans, and meeting at the show is safest. <Link href="/login" style={{ color: 'var(--ember)' }}>Sign in or join</Link> · <Link href="/rules" style={{ color: 'var(--ember)' }}>House rules</Link></p>}
         <Banner sp={sp} />
       </div></section>
 
       <div className="wrap page">
         <nav className="tabs" aria-label="Board">
-          <Link className={tab === 'wants' ? 'on' : ''} aria-current={tab === 'wants' ? 'page' : undefined} href={href({ tab: 'wants', avail: null, n: null })}>Fan wants · {wantCount ?? 0}</Link>
-          <Link className={tab === 'drops' ? 'on' : ''} aria-current={tab === 'drops' ? 'page' : undefined} href={href({ tab: 'drops', n: null })}>Hero drops · {dropCount ?? 0}</Link>
+          <Link className={tab === 'wants' ? 'on' : ''} aria-current={tab === 'wants' ? 'page' : undefined} href={href({ tab: 'wants', avail: null, n: null })}>Fan wants{wantCount ? ` · ${wantCount}` : ''}</Link>
+          <Link className={tab === 'drops' ? 'on' : ''} aria-current={tab === 'drops' ? 'page' : undefined} href={href({ tab: 'drops', n: null })}>Hero drops{dropCount ? ` · ${dropCount}` : ''}</Link>
         </nav>
 
         <form className="searchbar" role="search" action="/">
@@ -130,7 +143,7 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
             <input type="hidden" name="tab" value={tab} />
             {q && <input type="hidden" name="q" value={q} />}
             <label className="f"><span>Size</span><select className="inp" id="f-size" name="size" defaultValue={size}><option value="">Any size</option>{SIZES.filter((x) => x !== 'None').map((x) => <option key={x}>{x}</option>)}</select></label>
-            <label className="f"><span>{tab === 'wants' ? 'Max bounty up to $' : 'Price up to $'}</span><input className="inp" id="f-max" name="max" inputMode="numeric" pattern="\d*" defaultValue={maxDollars ?? ''} placeholder="Any" /></label>
+            <label className="f"><span>{tab === 'wants' ? 'Max price up to $' : 'Price up to $'}</span><input className="inp" id="f-max" name="max" inputMode="numeric" pattern="\d*" defaultValue={maxDollars ?? ''} placeholder="Any" /></label>
             {tab === 'drops' && <label className="f"><span>Availability</span><select className="inp" id="f-avail" name="avail" defaultValue={avail}><option value="">Any</option><option value="in_hand">In hand now</option><option value="planned">Grabbing at a show</option></select></label>}
             <label className="f"><span>City</span><input className="inp" id="f-city" name="city" defaultValue={city} placeholder="Philadelphia" /></label>
             {home && <label className="f"><span>Near {home.n}</span><select className="inp" id="f-near" name="near" defaultValue={near}><option value="">Anywhere</option>{['25', '50', '100', '250'].map((d) => <option key={d} value={d}>Within {d} mi</option>)}</select></label>}
@@ -152,20 +165,18 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
           {!!showHits?.length && <div className="row" style={{ gap: 6 }}><span className="mono faint" style={{ fontSize: 11 }}>Shows</span>{(showHits as Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'city'>[]).map((e) => <Link key={e.id} className="chip" href={`/shows/${e.id}`}>{e.name}<b>{e.city} · {dateRange(e)}</b></Link>)}</div>}
         </div>}
 
+        {emptyBoard && circuit}
+
         {list.length ? <div className="grid">{list.map((x) => tab === 'wants' ? <WantCard key={x.id} w={x} /> : <DropCard key={x.id} d={x} />)}</div>
         : <div className="empty">
-            <h2>{q || filtersOn ? 'Nothing matches' : tab === 'wants' ? 'No open wants yet' : 'No drops yet'}</h2>
-            <p className="dim" style={{ margin: 0 }}>{q || filtersOn ? 'Try fewer filters or a different search.' : tab === 'wants' ? 'Post the first: the artist, the item, the show, and what you’ll pay.' : 'Heading to a show, or holding extras? List them with a price and quantity.'}</p>
+            <h2>{q || filtersOn ? 'Nothing matches' : tab === 'wants' ? 'Be the first want on the board' : 'Be the first drop on the board'}</h2>
+            <p className="dim" style={{ margin: 0 }}>{q || filtersOn ? 'Try fewer filters or a different search.' : tab === 'wants' ? 'Can’t make one of the shows above? Post what you want from the merch table and what you’ll pay. Fans going get an alert.' : 'Going to one of the shows above, or holding extras? List them with a price and quantity.'}</p>
             {q || filtersOn ? <Link className="btn ghost" href={`/?tab=${tab}`}>Clear search and filters</Link> : <Link className="btn" href={tab === 'wants' ? '/wants/new' : '/drops/new'}>{tab === 'wants' ? 'Post a want' : 'Post a drop'}</Link>}
           </div>}
 
         {list.length === n && n < MAX && <div className="row" style={{ justifyContent: 'center' }}><Link className="btn ghost" href={href({ n: n + PAGE })} scroll={false}>Load more</Link></div>}
 
-        {!!upcoming?.length && <section style={{ display: 'grid', gap: 10 }} aria-label="Upcoming shows">
-          <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 28 }}>On the circuit</h2><Link className="mono" href="/shows" style={{ color: 'var(--ember)' }}>All shows →</Link></div>
-          <div className="circuit">{(upcoming as Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'venue' | 'city' | 'going_count'>[]).map((e) => (
-            <Link key={e.id} href={`/shows/${e.id}`}><DateStub date={e.starts_on} end={e.ends_on} /><div style={{ minWidth: 0 }}><div className="display" style={{ fontSize: 22 }}>{e.name}</div><div className="dim" style={{ fontSize: 13 }}>{e.city} · {dateRange(e)} · {e.going_count} going</div></div></Link>))}</div>
-        </section>}
+        {!emptyBoard && circuit}
 
         {!!fulfilled?.length && <section style={{ display: 'grid', gap: 10 }} aria-label="Recently fulfilled">
           <h2 style={{ fontSize: 28 }}>Recently fulfilled</h2>

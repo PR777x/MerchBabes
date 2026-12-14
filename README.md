@@ -4,9 +4,9 @@
 
 The real backend for MerchBabes: accounts, the board, held payments, shipping labels and payouts. Built with Next.js 15, Supabase (Postgres, Auth, Storage), Stripe Connect and Shippo. It deploys to Vercel.
 
-> **Status.** Live at merchbabes.com on Firebase App Hosting. The database rules pass 225 automated checks against Postgres 16, and every push to `main` is type-checked and built by GitHub Actions before Firebase rolls it out.
+> **Status.** Live at merchbabes.com on Firebase App Hosting. The database rules pass 248 automated checks against Postgres 16, and every push to `main` is type-checked and built by GitHub Actions before Firebase rolls it out.
 >
-> **Tour dates.** `.github/workflows/import-shows.yml` runs `scripts/import-shows.mjs` every morning: every concert in PA, NJ, NY, DE, MD and DC for the next 6 months, nationwide dates for bands people follow or list merch for, and fan conventions. It needs repository secrets `TICKETMASTER_API_KEY` and `MB_IMPORT_TOKEN` (printed by the 0007 migration). Band bios come from Wikipedia and photos from Ticketmaster or Deezer, filled in when a band page is first opened.
+> **Tour dates.** `.github/workflows/import-shows.yml` runs `scripts/import-shows.mjs` every morning: every concert in PA, NJ, NY, DE, MD and DC for the next 6 months, nationwide dates for bands people follow or list merch for, and fan conventions. It needs repository secrets `TICKETMASTER_API_KEY` and `MB_IMPORT_TOKEN` (printed by the 0007 migration). Band bios come from Wikipedia and photos from Ticketmaster or Wikimedia Commons, filled in when a band page is first opened.
 >
 > **Beta mode.** Until Stripe is set up, `app_settings.payments_enabled = 0`: accepted offers and claims become *direct deals* (no fees, no held money). The two people agree on payment and handoff in the private deal thread, the hero marks it handed off, and the fan confirms. Completed direct deals count toward reputation. Turn held payments on later with `update app_settings set value = 1 where key = 'payments_enabled';` once the Stripe keys are in place.
 
@@ -50,7 +50,7 @@ update app_settings set value = 800 where key = 'fee_bps';  -- 8%
 You need accounts on **Supabase**, **Stripe**, **Shippo**, **Vercel** and **GitHub**. Stay in test mode everywhere until the full flow works.
 
 ### 1. Supabase
-1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`, `0005_beta_and_notifications.sql`, `0006_shows_profiles_follows.sql`, `0007_catalog_bands_reviews.sql`, `0008_fix_daily_jobs.sql`, `0009_faster_daily_jobs.sql`, `0010_pitlog_link.sql`, `0011_past_shows.sql`, `0012_showday_push_digest_traffic.sql`, `0013_trust_handoff_search.sql`, `0014_follow_people.sql`, `0015_admin_tools.sql`, `0016_notification_prefs.sql`, `0017_migration_log.sql`.
+1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`, `0005_beta_and_notifications.sql`, `0006_shows_profiles_follows.sql`, `0007_catalog_bands_reviews.sql`, `0008_fix_daily_jobs.sql`, `0009_faster_daily_jobs.sql`, `0010_pitlog_link.sql`, `0011_past_shows.sql`, `0012_showday_push_digest_traffic.sql`, `0013_trust_handoff_search.sql`, `0014_follow_people.sql`, `0015_admin_tools.sql`, `0016_notification_prefs.sql`, `0017_migration_log.sql`, `0018_launch_privacy.sql`.
 2. **Authentication → Providers**: Email is on by default. Google and Apple are optional and need their own OAuth credentials. The sign-in buttons show a friendly error until they're configured.
 3. **Authentication → URL Configuration**: set the Site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` (plus `http://localhost:3000/auth/callback` for local dev) to the redirect URLs.
 4. Sign in once on the deployed site, then make yourself admin:
@@ -106,7 +106,7 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 8. Trigger the cron by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://YOUR-DOMAIN/api/cron`.
 
 ### Database rule tests
-`supabase/tests/run.sh` runs 225 checks (who can read, write, accept, release and see addresses) against a **throwaway** local Postgres 16. Never run it against your Supabase project: it drops and recreates a database.
+`supabase/tests/run.sh` runs 248 checks (who can read, write, accept, release and see addresses) against a **throwaway** local Postgres 16. Never run it against your Supabase project: it drops and recreates a database.
 
 ---
 

@@ -4,6 +4,7 @@ import { env } from '@/lib/env';
 import { pushTo } from '@/lib/push';
 import { emailHtml, kickerFor } from '@/lib/emailHtml';
 import { prefFor, type Cat } from '@/lib/prefs';
+import { unsubHeaders, unsubUrl } from '@/lib/unsub';
 import { prefsOf, insertNotices } from '@/lib/prefsServer';
 
 /*
@@ -20,17 +21,19 @@ const catOf = (n: Note): Cat | 'admin' => n.cat ?? (/^New message/i.test(n.subje
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, ' ').slice(0, 140);
 
-async function send(to: string, n: Note) {
+async function send(to: string, n: Note, userId: string, cat: Cat | 'admin') {
   const key = process.env.RESEND_API_KEY, from = process.env.EMAIL_FROM;
   if (!key || !from) return;
+  const unsub = cat === 'admin' ? undefined : unsubUrl(userId, cat);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from, to: [to], subject: oneLine(n.subject),
-      text: `${n.body}\n\n${n.cta}: ${env.siteUrl}${n.path}\n\nMerchBabes · You get these emails for activity on your listings and orders.`,
+      ...(unsub ? { headers: unsubHeaders(userId, cat as Cat) } : {}),
+      text: `${n.body}\n\n${n.cta}: ${env.siteUrl}${n.path}\n\nMerchBabes · You get these emails for activity on your listings and deals.${unsub ? `\nUnsubscribe: ${unsub}` : ''}`,
       html: emailHtml({ site: env.siteUrl, kicker: kickerFor(n.path), title: oneLine(n.subject), body: n.body, cta: n.cta, url: `${env.siteUrl}${n.path}`,
-        footer: 'You get these emails for activity on your listings and deals.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` } }),
+        footer: 'You get these emails for activity on your listings and deals.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` }, unsub }),
     }),
     cache: 'no-store',
   });
@@ -53,7 +56,7 @@ export async function notify(userId: string | null | undefined, n: Note) {
   if (!mail) return;
   try {
     const { data } = await admin().auth.admin.getUserById(userId);
-    if (data?.user?.email) await send(data.user.email, n);
+    if (data?.user?.email) await send(data.user.email, n, userId, cat);
   } catch (e) { console.error('notify failed', e); }
 }
 

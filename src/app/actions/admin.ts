@@ -1,4 +1,5 @@
 'use server';
+import { unsubHeaders, unsubUrl } from '@/lib/unsub';
 import { requireUser } from '@/lib/supabase/server';
 import { admin, isAdmin } from '@/lib/supabase/admin';
 import { pushTo } from '@/lib/push';
@@ -66,8 +67,8 @@ export async function broadcast(mode: 'test' | 'all', form: FormData) {
       if (!to) continue;
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, cache: 'no-store',
-        body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: title, text: `${body}\n\n${url}\n\nTurn off news emails: ${env.siteUrl}/me/settings#notifications`,
-          html: emailHtml({ site: env.siteUrl, kicker: 'News from MerchBabes', title, body, cta: 'Take a look', url, footer: 'You get news emails because News is set to Email in your settings.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` } }) }),
+        body: JSON.stringify({ from: process.env.EMAIL_FROM, to: [to], subject: title, headers: unsubHeaders(uid, 'news'), text: `${body}\n\n${url}\n\nUnsubscribe from news emails: ${unsubUrl(uid, 'news')}`,
+          html: emailHtml({ site: env.siteUrl, kicker: 'News from MerchBabes', title, body, cta: 'Take a look', url, footer: 'You get news emails because News is set to Email in your settings.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` }, unsub: unsubUrl(uid, 'news') }) }),
       });
       if (res.ok) mailed++;
     }

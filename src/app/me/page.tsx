@@ -63,13 +63,13 @@ export default async function Me({ searchParams }: { searchParams: Promise<Recor
       <h2>Wanted at your shows · {atShows.length}</h2>
       <p className="dim" style={{ margin: 0 }}>Fans want these from shows you’re going to. Offer to grab one.</p>
       <div className="list">{(atShows as any[]).map((w) => (
-        <Link key={w.id} className="li" href={`/wants/${w.id}`}><div style={{ minWidth: 0 }}><div className="t">{w.artist} — {w.item}</div><div className="s">{w.show_name}{w.max_cents ? ` · up to ${usd(w.max_cents)}` : ' · open bounty'}</div></div><span className="mono faint">Offer →</span></Link>))}</div>
+        <Link key={w.id} className="li" href={`/wants/${w.id}`}><div style={{ minWidth: 0 }}><div className="t">{w.artist} — {w.item}</div><div className="s">{w.show_name}{w.max_cents ? ` · up to ${usd(w.max_cents)}` : ' · any price'}</div></div><span className="mono faint">Offer →</span></Link>))}</div>
     </section>}
     <section className="panel" id="listings">
       <div className="row" style={{ justifyContent: 'space-between' }}><h2>Your listings</h2><span className="mono faint" style={{ fontSize: 11 }}>Only you see this</span></div>
       {!myWants?.length && !myDrops?.length && !listed?.length ? <p className="dim" style={{ margin: 0 }}>Nothing posted yet. <Link href="/wants/new" style={{ color: 'var(--ember)' }}>Post a want</Link> or <Link href="/drops/new" style={{ color: 'var(--ember)' }}>a hero drop</Link>.</p> : <>
         {!!myWants?.length && <div className="list">{(myWants as any[]).map((w) => (
-          <div key={w.id} className="li"><Link href={`/wants/${w.id}`} style={{ minWidth: 0, textDecoration: 'none' }}><div className="t">Want · {w.artist} — {w.item}</div><div className="s">{w.max_cents ? `up to ${usd(w.max_cents)}` : 'open bounty'}{w.show_date ? ` · ${w.show_date}` : ''}</div></Link>
+          <div key={w.id} className="li"><Link href={`/wants/${w.id}`} style={{ minWidth: 0, textDecoration: 'none' }}><div className="t">Want · {w.artist} — {w.item}</div><div className="s">{w.max_cents ? `up to ${usd(w.max_cents)}` : 'any price'}{w.show_date ? ` · ${w.show_date}` : ''}</div></Link>
             <div className="row"><span className={`st ${w.status}`}>{w.status === 'claimed' ? 'Hero locked' : 'Open'}</span>{w.status === 'open' && <form action={setWantStatus.bind(null, w.id, 'cancelled', '/me#listings')}><SubmitButton className="btn ghost sm" pendingText="…">Close</SubmitButton></form>}</div></div>))}</div>}
         {!!myDrops?.length && <div className="list">{(myDrops as any[]).map((d) => (
           <div key={d.id} className="li"><Link href={`/drops/${d.id}`} style={{ minWidth: 0, textDecoration: 'none' }}><div className="t">Drop · {d.artist} — {d.item}</div><div className="s">{usd(d.price_cents)} · qty {d.qty}</div></Link>

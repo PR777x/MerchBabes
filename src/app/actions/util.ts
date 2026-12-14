@@ -23,3 +23,12 @@ export async function overLimit(s: { from: (t: string) => any }, table: string, 
   const { count } = await s.from(table).select('id', { count: 'exact', head: true }).eq(col, userId).gte('created_at', since);
   return (count ?? 0) >= max;
 }
+
+/**
+ * Deals are for adults. Anyone who hasn't ticked "I'm 18 or older" is sent to confirm before posting, offering or claiming.
+ * Before SQL 0018 runs there's nothing to check, so nobody is stopped.
+ */
+export async function requireAdult(s: { rpc: (fn: string, args: Record<string, unknown>) => any }, next: string) {
+  const { data, error } = await s.rpc('adult_confirmed', {});
+  if (!error && data === false) redirect(`/welcome?adult=1&next=${encodeURIComponent(next)}`);
+}

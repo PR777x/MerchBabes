@@ -10,7 +10,7 @@ import { KINDS, SHOW_COLS, dateRange, timeLabel, isPast, todayISO, type Show } f
 import { bandHref } from '@/lib/slug';
 import { ago } from '@/lib/format';
 import { env } from '@/lib/env';
-import { Avatar, Banner, Who } from '@/components/ui';
+import { Banner, Who } from '@/components/ui';
 import { DateStub } from '@/components/DateStub';
 import { VenuePanel } from '@/components/VenuePanel';
 import { WantCard, DropCard } from '@/components/ListingCards';
@@ -18,6 +18,7 @@ import { FollowButton, followedSet } from '@/components/FollowButton';
 import { PhotoPicker } from '@/components/PhotoPicker';
 import { ShareButton } from '@/components/ShareButton';
 import { TrustLine } from '@/components/Trust';
+import { heroesAt } from '@/lib/going';
 import { trustFor } from '@/lib/trust';
 import { ReportForm } from '@/components/ReportForm';
 import { PriceBoard, type Price, type Stock } from '@/components/PriceBoard';
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const e = await load((await params).id);
   if (!e) return { title: 'Show not found · MerchBabes' };
   const d = `${e.venue}, ${e.city} · ${dateRange(e)}${e.lineup.length ? ` · ${e.lineup.join(', ')}` : ''}`;
-  return { title: `${e.name} · ${dateRange(e)} · MerchBabes`, description: `${d}. See who’s going and every merch want and drop for this show.`, openGraph: { title: e.name, description: d } };
+  return { title: `${e.name} · ${dateRange(e)} · MerchBabes`, description: `${d}. Heroes grabbing merch, the merch table price board, and every want and drop for this show.`, openGraph: { title: e.name, description: d } };
 }
 
 export default async function ShowPage({ params, searchParams }: Props) {
@@ -45,7 +46,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
   const s = await db();
   const path = `/shows/${id}`;
   const [{ data: goingRows }, { data: wants }, { data: drops }, { data: photos }, { data: me }, adminUser] = await Promise.all([
-    user ? s.from('show_going').select('user_id,can_grab,created_at').eq('show_id', id).order('created_at').limit(300) : Promise.resolve({ data: [] }),
+    user ? s.from('show_going').select('user_id,can_grab').eq('show_id', id).eq('user_id', user.id) : Promise.resolve({ data: [] }),
     s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at').eq('show_id', id).in('status', ['open', 'claimed']).order('created_at', { ascending: false }).limit(48),
     s.from('drops').select('id,artist,item,price_cents,qty,availability,sizes,show_name,city,show_date,photo_urls,status,created_at').eq('show_id', id).eq('status', 'available').order('created_at', { ascending: false }).limit(48),
     s.from('show_photos').select('id,user_id,url,created_at').eq('show_id', id).order('created_at').limit(60),
@@ -62,11 +63,11 @@ export default async function ShowPage({ params, searchParams }: Props) {
     s.from('stock_reports').select('item,size,sold_out,created_at').eq('show_id', id).order('created_at', { ascending: false }).limit(300),
   ]);
   const prices = (priceRows ?? []) as Price[];
-  const goers = (goingRows ?? []) as { user_id: string; can_grab: boolean }[];
+  // Who's going is private: you see your own row, and the heroes who offered to grab at this show.
+  const mine = ((goingRows ?? []) as { user_id: string; can_grab: boolean }[])[0];
+  const heroes = user ? await heroesAt(s, id) : [];
   const booth = (photos ?? []) as { id: string; user_id: string; url: string }[];
-  const { names, handles, profiles } = await people([e.created_by, ...goers.map((g) => g.user_id), ...booth.map((b) => b.user_id), ...prices.map((p) => p.user_id)]);
-  const mine = goers.find((g) => g.user_id === user?.id);
-  const heroes = goers.filter((g) => g.can_grab);
+  const { names, handles } = await people([e.created_by, ...heroes.map((g) => g.user_id), ...booth.map((b) => b.user_id), ...prices.map((p) => p.user_id)]);
   const trust = await trustFor(heroes.map((g) => g.user_id));
   const past = isPast(e), live = e.status === 'listed' && !past, owner = user?.id === e.created_by;
   const artists = e.lineup.length ? e.lineup : [];
@@ -106,8 +107,8 @@ export default async function ShowPage({ params, searchParams }: Props) {
             <ShareButton url={`${env.siteUrl}${path}`} title={`${e.name} · ${dateRange(e)}`} />
           </div>
           <div className="row" style={{ gap: 10 }}>
-            {!!goers.length && <div className="goers">{goers.slice(0, 10).map((g) => <Link key={g.user_id} href={`/u/${handles[g.user_id]}`} title={names[g.user_id]}><Avatar url={profiles[g.user_id]?.avatar_url} name={names[g.user_id] ?? '?'} size={32} /></Link>)}</div>}
-            <span className="mono dim">{e.going_count} going{!user && e.going_count ? ' · sign in to see who' : ''}</span>
+            <span className="mono dim">{e.going_count} going</span>
+            {user && live && <span className="faint" style={{ fontSize: 12 }}>{mine?.can_grab ? 'Fans on this page can see you’re grabbing merch here. Nobody sees your other shows.' : 'Only you see that you’re going. Offer to grab and fans on this page will see you.'}</span>}
           </div>
         </div>
       </div>

@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -134,7 +134,12 @@ as $H "insert into show_going(show_id,user_id,can_grab) values ('$S1','$H',true)
 as $X "insert into show_going(show_id,user_id) values ('$S1','$X')" >/dev/null
 t "going count follows marks" '^2$' "$(anon "select going_count from shows where id='$S1'")"
 t "signed-out can't see who's going" 'permission denied' "$(anon "select count(*) from show_going")"
-t "members see who's going" '^2$' "$(as $A "select count(*) from show_going where show_id='$S1'")"
+t "others' going is private" '^0$' "$(as $A "select count(*) from show_going where show_id='$S1'")"
+t "you see your own going" '^1$' "$(as $H "select count(*) from show_going where show_id='$S1'")"
+t "the count stays public" '^2$' "$(anon "select going_count from shows where id='$S1'")"
+t "heroes who can grab are listed per show" "$H" "$(as $A "select string_agg(user_id::text, ',') from show_heroes('$S1')")"
+t "people only going aren't listed" '^1$' "$(as $A "select count(*) from show_heroes('$S1')")"
+t "signed-out can't list heroes" 'permission denied' "$(anon "select * from show_heroes('$S1')")"
 t "can't mark someone else going" 'row-level security' "$(as $A "insert into show_going(show_id,user_id) values ('$S1','$H')")"
 as $X "delete from show_going where show_id='$S1' and user_id='$X'" >/dev/null
 t "unmarking lowers the count" '^1$' "$(anon "select going_count from shows where id='$S1'")"
@@ -218,7 +223,11 @@ t "show mappings are server-only" 'permission denied' "$(as $A "select count(*) 
 t "signed-out can't see links" 'permission denied' "$(anon "select count(*) from pitlog_links")"
 # ---- 0011: past shows ----
 svc "insert into attended(user_id,pitlog_show_id,date,lineup,venue,city) values ('$A','p1','2019-05-01','{Tool}','Arena','Philadelphia, PA')" >/dev/null
-t "members see show history" '^1$' "$(as $H "select count(*) from attended where user_id='$A'")"
+t "show history is private by default" '^0$' "$(as $H "select count(*) from attended where user_id='$A'")"
+t "you see your own history" '^1$' "$(as $A "select count(*) from attended where user_id='$A'")"
+as $A "update profiles set history_public=true where id='$A'" >/dev/null
+t "shared history is visible" '^1$' "$(as $H "select count(*) from attended where user_id='$A'")"
+as $A "update profiles set history_public=false where id='$A'" >/dev/null
 t "signed-out can't see show history" 'permission denied' "$(anon "select count(*) from attended")"
 t "can't write show history from the browser" 'permission denied' "$(as $A "insert into attended(user_id,pitlog_show_id,date) values ('$A','x','2020-01-01')")"
 # ---- 0012: price board, ask a hero, push, digest, traffic ----
@@ -326,6 +335,33 @@ t "deal notices can't be switched off" '^1$' "$(svc "select count(*) from notifi
 t "other categories still arrive" '^1$' "$(svc "select count(*) from notifications where user_id='$A' and title='show news'")"
 # ---- 0017: migration log ----
 # (0003 makes the Supabase storage bucket, which this local Postgres doesn't have.)
-t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name <> '0003_storage'")"
+t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy')")"
 t "this one logs itself, not as detected" '^f$' "$(svc "select detected from migration_log where name='0017_migration_log'")"
 t "migration log is server-only" 'permission denied' "$(as $A "select count(*) from migration_log")"
+# ---- 0018: launch privacy ----
+S9=$(as $A "insert into shows(created_by,name,lineup,starts_on,venue,city) values ('$A','Privacy Night','{Ghost}','2031-09-09','Arena','Philadelphia, PA') returning id")
+as $H "insert into show_going(show_id,user_id,can_grab) values ('$S9','$H',true)" >/dev/null
+t "no one can bulk-read who's going" '^0$' "$(as $X "select count(*) from show_going where user_id='$H'")"
+t "future shows never show as history, even when shared" '^0$' "$(as $H "update profiles set history_public=true where id='$H'"; as $X "select count(*) from show_going where user_id='$H' and show_id='$S9'")"
+as $H "update profiles set history_public=false where id='$H'" >/dev/null
+as $H "insert into blocks(blocker,blocked) values ('$H','$X')" >/dev/null
+t "a hero who blocked you isn't listed" '^0$' "$(as $X "select count(*) from show_heroes('$S9')")"
+as $H "delete from blocks where blocked='$X'" >/dev/null
+as $H "update profiles set hidden=true where id='$H'" >/dev/null
+t "a hidden profile isn't listed as a hero" '^0$' "$(as $X "select count(*) from show_heroes('$S9')")"
+as $H "update profiles set hidden=false where id='$H'" >/dev/null
+t "fans can still ask a hero who can grab" '^[0-9a-f-]{36}$' "$(as $X "insert into hero_requests(show_id,fan_id,hero_id,item) values ('$S9','$X','$H','Tee') returning id")"
+t "can't ask someone who's only going" 'row-level security' "$(as $H "insert into show_going(show_id,user_id) values ('$S9','$A')" >/dev/null; as $X "insert into hero_requests(show_id,fan_id,hero_id,item) values ('$S9','$X','$A','Tee')")"
+t "can't set someone's hidden flag" '^$' "$(as $X "update profiles set hidden=true where id='$H' returning id")"
+t "18+ starts unconfirmed" '^f$' "$(as $X "select adult_confirmed()")"
+as $X "select confirm_adult()" >/dev/null
+t "18+ confirmation is recorded" '^t$' "$(as $X "select adult_confirmed()")"
+t "can't read others' 18+ timestamp" 'permission denied' "$(as $A "select adult_at from profiles where id='$X'")"
+t "browsers can't scrub accounts" 'permission denied' "$(as $X "select scrub_account('$X')")"
+OPEN=$(svc "select count(*) from orders where '$X' in (buyer_id, seller_id) and status not in ('released','refunded','cancelled')")
+if [ "$OPEN" != "0" ]; then t "scrub refuses with open deals" 'open deals' "$(svc "select scrub_account('$X')")"; svc "update orders set status='cancelled' where '$X' in (buyer_id, seller_id) and status not in ('released','refunded','cancelled')" >/dev/null; fi
+svc "select scrub_account('$X')" >/dev/null
+t "scrubbed account is anonymous" '^deleted_[0-9a-f]+\|Deleted account\|true\|true$' "$(svc "select handle||'|'||display_name||'|'||hidden||'|'||banned from profiles where id='$X'")"
+t "scrubbed account's going and follows are gone" '^0$' "$(svc "select (select count(*) from show_going where user_id='$X')+(select count(*) from follows where user_id='$X')+(select count(*) from user_follows where '$X' in (follower,followee))")"
+t "scrubbed account's open listings come down" '^0$' "$(svc "select count(*) from wants where owner_id='$X' and status='open'")"
+t "this migration logs itself" '^1$' "$(svc "select count(*) from migration_log where name='0018_launch_privacy'")"

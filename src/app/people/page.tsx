@@ -18,8 +18,14 @@ export default async function People({ searchParams }: { searchParams: Promise<R
   const s = await db();
   const here = q ? `/people?q=${encodeURIComponent(q)}` : '/people';
 
+  // Hidden profiles (SQL 0018) stay out of search; before that column exists, search as before.
+  const search = (hide: boolean) => {
+    let qb = s.from('profiles').select(COLS).eq('banned', false);
+    if (hide) qb = qb.eq('hidden', false);
+    return qb.or(`handle.ilike.%${esc(q.toLowerCase())}%,display_name.ilike.%${esc(q)}%`).order('handle').limit(30);
+  };
   const { data: hits } = q.length >= 2
-    ? await s.from('profiles').select(COLS).eq('banned', false).or(`handle.ilike.%${esc(q.toLowerCase())}%,display_name.ilike.%${esc(q)}%`).order('handle').limit(30)
+    ? await search(true).then((r) => (r.error ? search(false) : r))
     : { data: [] };
 
   let following: P[] = [], followers: P[] = [], partners: (P & { deals: number })[] = [];

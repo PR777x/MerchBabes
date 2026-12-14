@@ -37,7 +37,7 @@ export default async function Bands({ searchParams }: { searchParams: Promise<Re
       <section className="stage"><div className="wrap page" style={{ paddingBottom: 0, gap: 12 }}>
         <span className="mono" style={{ color: 'var(--ember)' }}>The circuit</span>
         <h1 className="hero-h1">Bands</h1>
-        <p className="dim" style={{ margin: 0, maxWidth: '60ch' }}>Who’s touring, where, and what merch fans are hunting. Tour dates update automatically every morning.</p>
+        <p className="dim" style={{ margin: 0, maxWidth: '60ch' }}>Who’s touring, where, and what merch fans are hunting. Tour dates update automatically every morning. Band photos come from Wikimedia Commons; open a band for the photo credit.</p>
       </div></section>
       <div className="wrap page">
         <ShowsTabs on="bands" />

@@ -26,26 +26,39 @@ async function fromWikipedia(name: string) {
   if (!title) return null;
   const p = await get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
   if (!p || p.type === 'disambiguation' || !MUSIC.test(`${p.description ?? ''} ${String(p.extract ?? '').slice(0, 240)}`)) return null;
-  return { bio: String(p.extract ?? '').slice(0, 1500), url: p.content_urls?.desktop?.page as string | undefined, image: p.thumbnail?.source as string | undefined };
-}
-
-async function fromDeezer(name: string) {
-  const d = await get(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=5`);
-  const hit = ((d?.data ?? []) as { name: string; picture_xl?: string; nb_fan?: number }[]).find((x) => norm(x.name) === norm(name));
-  return hit ? { image: isStockImage(hit.picture_xl) ? undefined : hit.picture_xl, fans: hit.nb_fan } : null;
+  return { bio: String(p.extract ?? '').slice(0, 1500), url: p.content_urls?.desktop?.page as string | undefined, qid: p.wikibase_item as string | undefined };
 }
 
 /**
- * Fills in a band's bio (Wikipedia) and photo/fan count (Deezer) the first time its page is opened,
+ * The band's photo from Wikidata (property P18), which is always a freely licensed file on Wikimedia Commons.
+ * (Not Wikipedia's page thumbnail, which can be a non-free image, and not Deezer, whose terms don't allow
+ * commercial use or storing their content.) The band page links each photo to its Commons page for credit.
+ */
+async function fromCommons(qid: string | undefined) {
+  if (!qid || !/^Q\d+$/.test(qid)) return null;
+  const d = await get(`https://www.wikidata.org/wiki/Special:EntityData/${qid}.json`);
+  const file = d?.entities?.[qid]?.claims?.P18?.[0]?.mainsnak?.datavalue?.value as string | undefined;
+  return file ? `${COMMONS}${encodeURIComponent(file.replace(/ /g, '_'))}?width=800` : null;
+}
+const COMMONS = 'https://commons.wikimedia.org/wiki/Special:FilePath/';
+
+/** The Commons page for a band photo, where its author and license are listed. Null for other photos. */
+export function photoCredit(url: string | null | undefined) {
+  if (!url?.startsWith(COMMONS)) return null;
+  return `https://commons.wikimedia.org/wiki/File:${url.slice(COMMONS.length).split('?')[0]}`;
+}
+
+/**
+ * Fills in a band's bio (Wikipedia) and photo (Wikimedia Commons) the first time its page is opened,
  * then once a month. Quietly gives up after a few seconds so the page never hangs.
  */
 export async function enrichArtist(a: Pick<Artist, 'name' | 'checked_at' | 'bio' | 'image_url'>) {
   if (a.checked_at && Date.now() - new Date(a.checked_at).getTime() < 30 * 864e5) return null;
   try {
-    const [w, z] = await Promise.all([fromWikipedia(a.name).catch(() => null), fromDeezer(a.name).catch(() => null)]);
-    const image = z?.image || w?.image || null;
-    await admin().rpc('set_artist_profile', { p_name: a.name, p_bio: w?.bio ?? '', p_wiki: w?.url ?? null, p_image: image, p_fans: z?.fans ?? null });
-    return { bio: w?.bio || a.bio, wiki_url: w?.url ?? null, image_url: (a.image_url && !isStockImage(a.image_url) ? a.image_url : null) || image, fans: z?.fans ?? null };
+    const w = await fromWikipedia(a.name).catch(() => null);
+    const image = await fromCommons(w?.qid).catch(() => null);
+    await admin().rpc('set_artist_profile', { p_name: a.name, p_bio: w?.bio ?? '', p_wiki: w?.url ?? null, p_image: image, p_fans: null });
+    return { bio: w?.bio || a.bio, wiki_url: w?.url ?? null, image_url: (a.image_url && !isStockImage(a.image_url) ? a.image_url : null) || image, fans: null };
   } catch { return null; }
 }
 

@@ -5,6 +5,7 @@ import { refreshPayoutStatus } from '@/lib/payouts';
 import { saveShipFrom } from '@/app/actions/orders';
 import { openStripeDashboard, startPayouts } from '@/app/actions/payouts';
 import { signOut } from '@/app/actions/auth';
+import { deleteAccount, savePrivacy } from '@/app/actions/account';
 import { paymentsOn } from '@/lib/settings';
 import { AddressFields, Banner } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -54,6 +55,9 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   ]);
   const bp = await people(((blocked ?? []) as { blocked: string }[]).map((b) => b.blocked));
   const calUrl = cal ? `${env.siteUrl}/api/cal/${cal}.ics` : null;
+  // Privacy switches (SQL 0018). Missing before it runs.
+  const priv = await s.from('profiles').select('history_public,hidden').eq('id', user.id).maybeSingle();
+  const pv = priv.error ? null : (priv.data as { history_public: boolean; hidden: boolean } | null);
   const { data: pl } = await s.from('pitlog_links').select('pitlog_handle,linked_at').eq('user_id', user.id).maybeSingle();
   return (
     <div className="wrap page" style={{ maxWidth: 900 }}>
@@ -155,12 +159,31 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </>}
       </section>
 
+      <section className="panel" id="privacy">
+        <h2>Privacy</h2>
+        <p className="dim" style={{ margin: 0 }}>The shows you’re going to are private. Fans see you on a show’s page only when you offer to grab merch there, and only until that show is over.</p>
+        {pv ? <form action={savePrivacy} style={{ display: 'grid', gap: 12 }}>
+          <label className="row" style={{ gap: 10, alignItems: 'start', flexWrap: 'nowrap' }}><input type="checkbox" name="history_public" defaultChecked={pv.history_public} style={{ marginTop: 4 }} /><span><b>Show my past shows on my profile</b><br /><span className="dim" style={{ fontSize: 13 }}>Shows you went to, including your Pit Log history, once they’re at least two days past. Upcoming shows are never shown.</span></span></label>
+          <label className="row" style={{ gap: 10, alignItems: 'start', flexWrap: 'nowrap' }}><input type="checkbox" name="hidden" defaultChecked={pv.hidden} style={{ marginTop: 4 }} /><span><b>Hide my profile</b><br /><span className="dim" style={{ fontSize: 13 }}>Your profile page shows only your handle, you drop out of people search, and you aren’t listed as a hero. Your listings and deals keep working.</span></span></label>
+          <div><SubmitButton className="btn ghost" pendingText="Saving…">Save privacy</SubmitButton></div>
+        </form> : <p className="faint" style={{ margin: 0, fontSize: 13 }}>Privacy switches turn on after the latest database update.</p>}
+      </section>
+
       <section className="panel" id="ship-from">
         <h2>Ship-from address</h2>
         <p className="dim" style={{ margin: 0 }}>Used as the return address on labels you buy as a hero. Fans see only your city and state.</p>
         <form action={saveShipFrom.bind(null, '/me/settings#ship-from')} style={{ display: 'grid', gap: 12 }}>
           <AddressFields prefix="me-" d={from ?? undefined} />
           <div><SubmitButton className="btn ghost" pendingText="Saving…">Save address</SubmitButton></div>
+        </form>
+      </section>
+
+      <section className="panel" id="delete">
+        <h2>Delete my account</h2>
+        <p className="dim" style={{ margin: 0 }}>This removes your profile, listings, follows, shows and photos, and signs you out for good. Finish or cancel any open deals first. If you’ve completed deals, the other person keeps their record of it, shown under “Deleted account.” This can’t be undone.</p>
+        <form action={deleteAccount} className="row" style={{ alignItems: 'end' }}>
+          <label className="f" style={{ flex: '1 1 220px' }}><span>Type your handle to confirm: {prof?.handle}</span><input className="inp" id="confirm" name="confirm" autoComplete="off" autoCapitalize="none" required /></label>
+          <SubmitButton className="btn danger" pendingText="Deleting…">Delete my account</SubmitButton>
         </form>
       </section>
 

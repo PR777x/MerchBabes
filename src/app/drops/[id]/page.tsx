@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { tablePrice } from '@/lib/catalog';
+import { TablePriceNote } from '@/components/TablePrice';
 import Link from 'next/link';
 import { bandHref } from '@/lib/slug';
 import { notFound } from 'next/navigation';
@@ -56,6 +58,7 @@ export default async function DropPage({ params, searchParams }: Props) {
   const path = `/drops/${id}`;
   const followed = await followedSet(s, user?.id, [d.artist]);
   const { data: matches } = await s.from('wants').select('id,item,max_cents,city,size').eq('status', 'open').ilike('artist', d.artist.trim().replace(/[\\%_]/g, (c: string) => `\\${c}`)).neq('owner_id', d.hero_id).order('created_at', { ascending: false }).limit(6);
+  const tp = await tablePrice(s, d.artist, d.item, d.show_id);
   const canPost = !!user && (mine || !!myClaim) && d.status !== 'removed';
 
   return (
@@ -72,6 +75,7 @@ export default async function DropPage({ params, searchParams }: Props) {
           <h1>{d.artist}</h1>
           <div style={{ fontSize: 20, fontWeight: 600 }}>{d.item}</div>
           <div className="stub"><div><div className="mono">{d.accept_offers ? 'Asking · offers OK' : 'Price'}</div><div className="big">{usd(d.price_cents)}</div></div><div style={{ textAlign: 'right' }}><div className="mono">Left</div><div className="big">{remaining} / {d.qty}</div></div></div>
+          <TablePriceNote tp={tp} asking={d.price_cents} kind="drop" />
 
           <section className="panel">
             {!user ? <p style={{ margin: 0 }}><Link href={`/login?next=${path}`} style={{ color: 'var(--ember)' }}>Sign in</Link> to claim this.</p>
@@ -84,7 +88,7 @@ export default async function DropPage({ params, searchParams }: Props) {
                       <form action={setClaimStatus.bind(null, id, c.id, 'declined')}><SubmitButton className="btn ghost sm" pendingText="…">Decline</SubmitButton></form>
                     </div></div>))}</div>
                   : <p className="dim" style={{ margin: 0 }}>No pending claims. Share the drop to reach more fans.</p>}
-                {!!orders.length && <><h3>Orders</h3><div className="list">{orders.map((o) => (
+                {!!orders.length && <><h3>Deals</h3><div className="list">{orders.map((o) => (
                   <Link key={o.id} className="li" href={`/orders/${o.id}`}><div><div style={{ fontWeight: 600 }}>{p.names[o.buyer_id]}</div><div className="s">{usd(o.item_cents)}{o.size ? ` · ${o.size}` : ''}</div></div><Stamp s={o.status} /></Link>))}</div></>}
                 {!pay && <BetaNote />}
                 <form action={setDropStatus.bind(null, id, d.status === 'closed' ? 'available' : 'closed', path)}>
@@ -116,7 +120,7 @@ export default async function DropPage({ params, searchParams }: Props) {
             {d.notes && <div className="wide"><span>Proof and notes</span><b style={{ whiteSpace: 'pre-wrap' }}>{d.notes}</b></div>}
           </div>
           {!!matches?.length && d.status === 'available' && <section style={{ display: 'grid', gap: 8 }}><h3>Fans who want {d.artist} merch · {matches.length}</h3>
-            <div className="list">{matches.map((m: any) => <Link key={m.id} className="li" href={`/wants/${m.id}`}><div><div className="t">{m.item}</div><div className="s">{m.max_cents ? `up to ${usd(m.max_cents)}` : 'open bounty'}{m.size && m.size !== 'None' ? ` · ${m.size}` : ''}{m.city ? ` · ${m.city}` : ''}</div></div><span className="mono faint">Offer →</span></Link>)}</div></section>}
+            <div className="list">{matches.map((m: any) => <Link key={m.id} className="li" href={`/wants/${m.id}`}><div><div className="t">{m.item}</div><div className="s">{m.max_cents ? `up to ${usd(m.max_cents)}` : 'any price'}{m.size && m.size !== 'None' ? ` · ${m.size}` : ''}{m.city ? ` · ${m.city}` : ''}</div></div><span className="mono faint">Offer →</span></Link>)}</div></section>}
           <Link className="mono" href={bandHref(d.artist)} style={{ color: 'var(--ember)' }}>More {d.artist} merch →</Link>
           <FollowButton artist={d.artist} following={followed.has(d.artist.toLowerCase())} returnTo={path} signedIn={!!user} />
           {user && !mine && <ReportForm kind="drop" id={id} returnTo={path} />}

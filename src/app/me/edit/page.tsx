@@ -52,7 +52,7 @@ export default async function EditProfile({ searchParams }: { searchParams: Prom
           </div>
           <label className="f"><span>Tagline · one line under your name</span><input className="inp" id="bio" name="bio" defaultValue={p.bio} maxLength={200} placeholder="Barricade or bust. Philly area." /></label>
           <div className="two">
-            <label className="f"><span>Home metro · used for show distances</span><input className="inp" id="home_metro" name="home_metro" list="cities" defaultValue={p.home_metro} maxLength={60} placeholder="Philadelphia, PA" /></label>
+            <label className="f"><span>Home metro · shown on your profile and used for show distances. A metro area is plenty.</span><input className="inp" id="home_metro" name="home_metro" list="cities" defaultValue={p.home_metro} maxLength={60} placeholder="Philadelphia, PA" /></label>
             {v2 && <label className="f"><span>Instagram handle</span><input className="inp" id="instagram" name="instagram" defaultValue={p.instagram} maxLength={40} placeholder="@yourhandle" /></label>}
           </div>
           {v2 && <label className="f"><span>About · your profile blurb</span><textarea className="inp" id="about" name="about" defaultValue={p.about} maxLength={800} rows={5} placeholder="First show, favorite venue, what you collect, the merch you’re still hunting…" /></label>}

@@ -1,4 +1,5 @@
 import 'server-only';
+import { unsubHeaders, unsubUrl } from '@/lib/unsub';
 import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
 import { emailHtml } from '@/lib/emailHtml';
@@ -44,12 +45,12 @@ export async function runDigest() {
         const more = list!.length > 12 ? `\n\n…and ${list!.length - 12} more: ${env.siteUrl}/notifications` : '';
         const res = await fetch('https://api.resend.com/emails', {
           method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, cache: 'no-store',
-          body: JSON.stringify({ from, to: [to], subject: `MerchBabes: ${list!.length} new for you`,
-            text: `Here’s what happened since yesterday.\n\n${lines}${more}\n\nChoose what you get: ${env.siteUrl}/me/settings#notifications`,
+          body: JSON.stringify({ from, to: [to], subject: `MerchBabes: ${list!.length} new for you`, headers: unsubHeaders(uid, 'digest'),
+            text: `Here’s what happened since yesterday.\n\n${lines}${more}\n\nChoose what you get: ${env.siteUrl}/me/settings#notifications\nUnsubscribe from the morning email: ${unsubUrl(uid, 'digest')}`,
             html: emailHtml({ site: env.siteUrl, kicker: 'Your morning lineup', title: `${list!.length} new for you`, body: 'Here’s what happened since yesterday.',
               items: list!.slice(0, 12).map((n) => ({ title: n.title, body: n.body ? n.body.slice(0, 160) : undefined, url: `${env.siteUrl}${n.link}` })),
               cta: list!.length > 12 ? `See all ${list!.length}` : 'Open your bell', url: `${env.siteUrl}/notifications`,
-              footer: 'One email a day, only on days something happened.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` } }) }),
+              footer: 'One email a day, only on days something happened.', footerLink: { text: 'Choose what you get', url: `${env.siteUrl}/me/settings#notifications` }, unsub: unsubUrl(uid, 'digest') }) }),
         });
         if (res.ok) sent++; else console.error('digest email failed', res.status);
       }

@@ -110,7 +110,7 @@ export default async function Tonight({ searchParams }: { searchParams: Promise<
             <section className="panel">
               <h2>Wanted at this show · {wants.length}</h2>
               {wants.length ? <div className="list">{wants.map((w: any) => (
-                <Link key={w.id} className="li" href={`/wants/${w.id}`}><div style={{ minWidth: 0 }}><div className="t">{w.artist} — {w.item}{w.size && w.size !== 'None' ? ` · ${w.size}` : ''}</div><div className="s">{names[w.owner_id] ?? 'A fan'} · {w.max_cents ? `up to ${usd(w.max_cents)}` : 'open bounty'}</div></div><span className="mono faint">Offer →</span></Link>))}</div>
+                <Link key={w.id} className="li" href={`/wants/${w.id}`}><div style={{ minWidth: 0 }}><div className="t">{w.artist} — {w.item}{w.size && w.size !== 'None' ? ` · ${w.size}` : ''}</div><div className="s">{names[w.owner_id] ?? 'A fan'} · {w.max_cents ? `up to ${usd(w.max_cents)}` : 'any price'}</div></div><span className="mono faint">Offer →</span></Link>))}</div>
                 : <p className="dim" style={{ margin: 0 }}>Nobody’s posted a want for this show yet.{!can_grab ? ' Tick “I can grab merch” on the show page so fans can ask you.' : ''}</p>}
             </section>
 

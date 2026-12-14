@@ -5,6 +5,7 @@ import { currentUser, db } from '@/lib/supabase/server';
 import { isDefaultHandle } from '@/lib/format';
 import { Avatar } from '@/components/ui';
 import { paymentsOn } from '@/lib/settings';
+import { adultConfirmed } from '@/lib/going';
 import './globals.css';
 
 const display = Bebas_Neue({ weight: '400', subsets: ['latin'], variable: '--font-display' });
@@ -26,10 +27,11 @@ import { SiteBanner } from '@/components/SiteBanner';
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [user, pay] = await Promise.all([currentUser(), paymentsOn()]);
   const s = user ? await db() : null;
-  const [{ data: me }, unread] = s && user ? await Promise.all([
+  const [{ data: me }, unread, adult] = s && user ? await Promise.all([
     s.from('profiles').select('handle,display_name,avatar_url').eq('id', user.id).maybeSingle(),
     s.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null).then((r) => (r.error ? 0 : r.count ?? 0)),
-  ]) : [{ data: null }, 0];
+    adultConfirmed(s),
+  ]) : [{ data: null }, 0, true];
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body>
@@ -40,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <nav className="links" aria-label="Main">
             <Link href="/">Board</Link>
             <Link href="/shows">Shows</Link>
-            {user && <Link href="/orders">Orders</Link>}
+            {user && <Link href="/orders">Deals</Link>}
             {user && <Link className="bell" href="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.4A1 1 0 0 0 5.1 17h13.8a1 1 0 0 0 .8-1.6L18 12.6V9a6 6 0 0 0-6-6Zm0 19a2.5 2.5 0 0 0 2.4-2h-4.8A2.5 2.5 0 0 0 12 22Z" fill="currentColor" /></svg>
               {unread > 0 && <b className="badge">{unread > 99 ? '99+' : unread}</b>}
@@ -50,6 +52,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               : <Link href="/login">Sign in</Link>}
           </nav>
         </div></header>
+        {me && !isDefaultHandle(me.handle) && !adult && <div className="nudge"><div className="wrap row" style={{ justifyContent: 'space-between' }}><span>MerchBabes is for people 18 and older. Confirm it once to keep posting and dealing.</span><Link className="btn sm" href="/welcome">Confirm</Link></div></div>}
         {me && isDefaultHandle(me.handle) && <div className="nudge"><div className="wrap row" style={{ justifyContent: 'space-between' }}><span>Pick a handle and name so people know who they’re trading with.</span><Link className="btn sm" href="/welcome">Finish your profile</Link></div></div>}
         <SiteBanner />
         <main id="main">{children}</main>

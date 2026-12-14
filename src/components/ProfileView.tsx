@@ -29,13 +29,16 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
   owner?: React.ReactNode; dashboard?: React.ReactNode;
 }) {
   const s = await db();
+  // Shows are private (SQL 0018): only you see your upcoming shows; past shows only if you share your history.
+  const me = user?.id === p.id;
+  const shareHistory = me || !!p.history_public;
   const [{ data: r }, { data: wants }, { data: drops }, { count: fulfilled }, follows, going, { data: revs }] = await Promise.all([
     s.from('reputation').select('hero_points,fan_points').eq('id', p.id).maybeSingle(),
     s.from('wants').select('id,artist,item,max_cents,show_name,city,show_date,status,created_at').eq('owner_id', p.id).in('status', ['open', 'claimed']).order('created_at', { ascending: false }).limit(12),
     s.from('drops').select('id,artist,item,price_cents,qty,availability,show_name,city,show_date,created_at').eq('hero_id', p.id).eq('status', 'available').order('created_at', { ascending: false }).limit(12),
     s.from('wants').select('id', { count: 'exact', head: true }).eq('owner_id', p.id).eq('status', 'fulfilled'),
     s.from('follows').select('artist').eq('user_id', p.id).order('artist').limit(100),
-    user ? s.from('show_going').select('can_grab,shows(id,name,starts_on,ends_on,venue,city,status)').eq('user_id', p.id) : Promise.resolve({ data: null, error: null }),
+    user && shareHistory ? s.from('show_going').select('can_grab,shows(id,name,starts_on,ends_on,venue,city,status)').eq('user_id', p.id) : Promise.resolve({ data: null, error: null }),
     s.from('reviews').select('id,reviewer_id,subject_id,rating,body,created_at').eq('subject_id', p.id).order('created_at', { ascending: false }).limit(50),
   ]);
   // Merch runs: completed deals where this person grabbed merch for someone. Public highlights, no buyer named.
@@ -45,7 +48,7 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
   const [{ data: rw }, { data: rd }, hist] = await Promise.all([
     wIds.length ? svc.from('wants').select('id,show_name,show_date,city').in('id', wIds) : Promise.resolve({ data: [] }),
     dIds.length ? svc.from('drops').select('id,show_name,show_date,city').in('id', dIds) : Promise.resolve({ data: [] }),
-    user ? s.from('attended').select('pitlog_show_id,date,end_date,lineup,venue,city,tour').eq('user_id', p.id).order('date', { ascending: false }).limit(1500) : Promise.resolve({ data: null, error: null }),
+    user && shareHistory ? s.from('attended').select('pitlog_show_id,date,end_date,lineup,venue,city,tour').eq('user_id', p.id).order('date', { ascending: false }).limit(1500) : Promise.resolve({ data: null, error: null }),
   ]);
   const src = new Map<string, any>([...(rw ?? []), ...(rd ?? [])].map((x: any) => [x.id, x]));
   type Run = { id: string; title: string; show: string | null; date: string; city: string | null };
@@ -64,12 +67,11 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
   const iFollow = ((rel ?? []) as { follower: string }[]).some((r) => r.follower === user?.id);
   const followsMe = ((rel ?? []) as { follower: string }[]).some((r) => r.follower === p.id);
   const name = p.display_name || `@${p.handle}`;
-  const me = user?.id === p.id;
   const hero = r?.hero_points ?? 0, fan = r?.fan_points ?? 0;
   const bands = (follows.data ?? []) as { artist: string }[];
   const allGoing = ((going.data ?? []) as unknown as Going[]).filter((g) => g.shows && g.shows.status !== 'removed');
   const t = todayISO();
-  const upcoming = allGoing.filter((g) => (g.shows!.ends_on ?? g.shows!.starts_on) >= t).sort((a, b) => a.shows!.starts_on.localeCompare(b.shows!.starts_on));
+  const upcoming = allGoing.filter((g) => me && (g.shows!.ends_on ?? g.shows!.starts_on) >= t).sort((a, b) => a.shows!.starts_on.localeCompare(b.shows!.starts_on));
   // Past shows: going-to shows that have happened, plus Pit Log history. Same date + venue counts once.
   type Past = { key: string; date: string; title: string; place: string; showId?: string };
   const pastMap = new Map<string, Past>();
@@ -123,8 +125,9 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
 
       {!!bands.length && <section style={{ display: 'grid', gap: 10 }}><h2>Bands · {bands.length}</h2><div className="chips">{bands.map((b) => <ArtistChip key={b.artist} artist={b.artist} />)}</div></section>}
 
-      {user && !going.error && <section style={{ display: 'grid', gap: 10 }}>
+      {me && !going.error && <section style={{ display: 'grid', gap: 10 }}>
         <h2>Upcoming shows · {upcoming.length}</h2>
+        <p className="faint" style={{ margin: 0, fontSize: 13 }}>Only you see these. Fans see you on a show’s page only if you offered to grab merch there.</p>
         {upcoming.length ? <div className="list">{upcoming.map((g) => (
           <Link key={g.shows!.id} className="li" href={`/shows/${g.shows!.id}`}>
             <div style={{ minWidth: 0 }}><div className="t">{g.shows!.name}</div><div className="s">{g.shows!.venue} · {g.shows!.city} · {dateRange(g.shows!)}</div></div>
@@ -137,10 +140,10 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
         <h2>Merch runs · {runs.length}</h2>
         <p className="dim" style={{ margin: 0 }}>Shows where {me ? 'you' : name} grabbed merch for a fan who couldn’t make it.</p>
         <div className="runs">{runs.map((r) => (
-          <div key={r.id} className="run"><span className="mono" style={{ color: 'var(--ember)', fontSize: 11 }}>{r.date ? fmtDate(r.date) : 'Completed'}</span><b>{r.title}</b><span className="dim" style={{ fontSize: 13 }}>{[r.show, r.city].filter(Boolean).join(' · ') || 'Merch run'}</span></div>))}</div>
+          <div key={r.id} className="run"><span className="mono" style={{ color: 'var(--ember)', fontSize: 11 }}>{r.date ? fmtDate(r.date) : 'Completed'}</span><b>{r.title}</b><span className="dim" style={{ fontSize: 13 }}>{(shareHistory ? [r.show, r.city] : [r.show]).filter(Boolean).join(' · ') || 'Merch run'}</span></div>))}</div>
       </section>}
 
-      {user && !!past.length && <details className="past">
+      {user && shareHistory && !!past.length && <details className="past">
         <summary><h2 style={{ display: 'inline' }}>Past shows · {past.length}</h2> <span className="mono faint" style={{ fontSize: 11 }}>Tap to show</span></summary>
         <div className="list" style={{ marginTop: 10 }}>{past.slice(0, 300).map((x) => {
           const body = <><div style={{ minWidth: 0 }}><div className="t">{x.title}</div><div className="s">{x.place} · {fmtDate(x.date)}</div></div>{runDates.has(x.date) && <span className="st planned">Merch run</span>}</>;
@@ -151,7 +154,7 @@ export async function ProfileView({ p, user, sp, owner, dashboard }: {
 
       <h2>Open wants · {wants?.length ?? 0}</h2>
       {wants?.length ? <div className="list">{wants.map((w: any) => (
-        <Link key={w.id} className="li" href={`/wants/${w.id}`}><div><div className="t">{w.artist}</div><div className="s">{w.item} · {w.max_cents ? usd(w.max_cents) : 'Open bounty'}{w.city ? ` · ${w.city}` : ''}{w.show_date ? ` · ${fmtDate(w.show_date)}` : ''} · {ago(w.created_at)}</div></div><Stamp s={w.status} /></Link>))}</div>
+        <Link key={w.id} className="li" href={`/wants/${w.id}`}><div><div className="t">{w.artist}</div><div className="s">{w.item} · {w.max_cents ? usd(w.max_cents) : 'Any price'}{w.city ? ` · ${w.city}` : ''}{w.show_date ? ` · ${fmtDate(w.show_date)}` : ''} · {ago(w.created_at)}</div></div><Stamp s={w.status} /></Link>))}</div>
         : <p className="dim" style={{ margin: 0 }}>No open wants.</p>}
 
       <h2>Hero drops · {drops?.length ?? 0}</h2>
