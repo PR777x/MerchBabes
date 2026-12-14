@@ -9,10 +9,10 @@ env:
     value: https://merchbabes.com
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_OPERATOR_NAME
-    value: MerchBabes
+    value: Patrick Reeves   # change to the LLC's registered name once it exists
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_CONTACT_EMAIL
-    value: help@merchbabes.com
+    value: support@merchbabes.com
     availability: [BUILD, RUNTIME]
   - variable: NEXT_PUBLIC_GOVERNING_STATE
     value: Pennsylvania

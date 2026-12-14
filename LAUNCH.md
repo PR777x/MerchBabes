@@ -4,16 +4,15 @@ The code side of the launch review is done. These steps need a person.
 
 ## Before you announce anything
 
-- [ ] **Paste `supabase/migrations/0018_launch_privacy.sql`** into Supabase → SQL Editor → Run. Check that Admin → Changes shows it as run.
-  Until then, the old rules apply: any signed-in member can still read who's going to every show.
-- [ ] **Set your legal name.** In `apphosting.yaml`, change `NEXT_PUBLIC_OPERATOR_NAME` from `MerchBabes` to your LLC or your own legal name. The Terms and Privacy pages say who the agreement is with.
-- [ ] **Make sure help@merchbabes.com gets mail.** It's the address for privacy requests, disputes and legal notices. Send it a test from a personal account.
+- [x] **Paste `supabase/migrations/0018_launch_privacy.sql`** into Supabase → SQL Editor → Run. Done December 14, 2026.
+- [x] **Legal name.** `NEXT_PUBLIC_OPERATOR_NAME` in `apphosting.yaml` is Patrick Reeves for now. Change it to the LLC's exact registered name once the LLC exists.
+- [ ] **Make sure support@merchbabes.com gets mail.** It's the address for privacy requests, disputes and legal notices. Send it a test from a personal account.
 - [ ] **Have a lawyer read** `/terms`, `/privacy` and `/rules`. They're a solid plain-language start, not legal advice.
 
 ## Email delivery
 
 - [ ] In Resend, confirm merchbabes.com is **verified** (SPF and DKIM records added in DNS).
-- [ ] Add a **DMARC** record. A safe start: `_dmarc.merchbabes.com  TXT  "v=DMARC1; p=none; rua=mailto:help@merchbabes.com"`. Tighten to `p=quarantine` after a few clean weeks.
+- [ ] Add a **DMARC** record. A safe start: `_dmarc.merchbabes.com  TXT  "v=DMARC1; p=none; rua=mailto:support@merchbabes.com"`. Tighten to `p=quarantine` after a few clean weeks.
 - [ ] Send yourself a sign-in link and a notice, and check that they land in the inbox, not spam. In Gmail, "Show original" should say SPF, DKIM and DMARC: PASS.
 - [ ] Every email now carries a one-click unsubscribe header and link (`/api/unsubscribe`). Click one in a test email to see it work.
 

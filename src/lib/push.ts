@@ -13,7 +13,7 @@ type Msg = { title: string; body: string; link: string; tag?: string };
 export async function pushTo(userIds: string[], m: Msg) {
   if (!pushReady() || !userIds.length) return;
   try {
-    if (!configured) { webpush.setVapidDetails('mailto:help@merchbabes.com', PUB, PRIV); configured = true; }
+    if (!configured) { webpush.setVapidDetails('mailto:support@merchbabes.com', PUB, PRIV); configured = true; }
     const svc = admin();
     const { data: subs } = await svc.from('push_subs').select('endpoint,p256dh,auth').in('user_id', [...new Set(userIds)].slice(0, 500));
     const payload = JSON.stringify({ title: m.title.slice(0, 120), body: m.body.slice(0, 240), link: m.link.startsWith('/') ? m.link : '/notifications', tag: m.tag });

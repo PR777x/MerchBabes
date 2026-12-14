@@ -12,7 +12,7 @@ export { slugify, bandHref } from '@/lib/slug';
 import { isStockImage } from '@/lib/stockImages';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
-const UA = { 'User-Agent': 'MerchBabes/1.0 (https://merchbabes.com; help@merchbabes.com)', 'Api-User-Agent': 'MerchBabes/1.0 (https://merchbabes.com)' };
+const UA = { 'User-Agent': 'MerchBabes/1.0 (https://merchbabes.com; support@merchbabes.com)', 'Api-User-Agent': 'MerchBabes/1.0 (https://merchbabes.com)' };
 const get = async (url: string) => {
   const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(2500), cache: 'no-store' });
   return r.ok ? r.json() : null;
