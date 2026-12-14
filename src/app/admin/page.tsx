@@ -25,7 +25,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
   const tab = ['people', 'deals', 'listings', 'traffic', 'health', 'changes', 'tools'].includes(String(legacy)) ? String(legacy) : 'queue';
   const svc = admin();
   const tabs = (
-    <nav className="tabs" aria-label="Admin">
+    <nav className="tabs tabs-grid" aria-label="Admin">
       {[['queue', 'Overview'], ['people', 'People'], ['deals', 'Deals'], ['listings', 'Listings'], ['traffic', 'Traffic'], ['health', 'Health'], ['changes', 'Changes'], ['tools', 'Tools']].map(([k, l]) => (
         <Link key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} href={k === 'queue' ? '/admin' : `/admin?tab=${k}`}>{l}</Link>))}
     </nav>
