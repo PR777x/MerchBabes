@@ -22,7 +22,7 @@ The code side of the launch review is done. These steps need a person.
 - [ ] **Google's own button** (so Google's screen names merchbabes.com, not the Supabase address):
   1. Google Auth Platform → **Clients** → open the Web client whose ID matches Supabase → Auth → Providers → Google → Client ID.
   2. Under **Authorized JavaScript origins**, add `https://merchbabes.com` (and `https://www.merchbabes.com` if the site answers there). Save.
-  3. Put that Client ID in `apphosting.yaml` as `GOOGLE_CLIENT_ID` (the commented lines are there) and push. It's public, not a secret. Never put the client *secret* anywhere in this repo.
+  3. Put that Client ID in `apphosting.yaml` as `GOOGLE_CLIENT_ID` (done December 14, 2026) and push. It's public, not a secret. Never put the client *secret* anywhere in this repo.
   4. Sign in with Google on your phone and check the screen says merchbabes.com.
   Without the ID, the sign-in page keeps the old redirect button. If Google's script is blocked, the page falls back to it too.
 - [ ] Optional: submit for brand verification (Verification Center) so Google shows the MerchBabes name and logo.

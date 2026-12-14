@@ -22,9 +22,9 @@ env:
     availability: [BUILD, RUNTIME]
   # Google's own sign-in button. Public (it's in the page). The Web client ID from Google Cloud → Clients,
   # the same one set in Supabase → Auth → Providers → Google. Remove these lines to go back to the redirect button.
-  # - variable: GOOGLE_CLIENT_ID
-  #   value: PASTE-ID.apps.googleusercontent.com
-  #   availability: [RUNTIME]
+  - variable: GOOGLE_CLIENT_ID
+    value: 334878900609-ah0mmbf2aq6gtgaela33rmkf9roj05uf.apps.googleusercontent.com
+    availability: [RUNTIME]
   - variable: EMAIL_FROM
     value: MerchBabes <notify@merchbabes.com>
     availability: [RUNTIME]
