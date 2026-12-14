@@ -78,14 +78,14 @@ export function GoogleSignIn({ clientId, next }: { clientId?: string; next: stri
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
-      <div ref={box} aria-busy={mode === 'loading' || mode === 'busy'}
+      <div ref={box} className="gsi-box" aria-busy={mode === 'loading' || mode === 'busy'}
         style={{ minHeight: 44, display: mode === 'fallback' ? 'none' : 'block', opacity: mode === 'busy' ? 0.5 : 1, pointerEvents: mode === 'busy' ? 'none' : undefined }} />
       {mode === 'busy' && <p className="faint" style={{ margin: 0, fontSize: 13 }} role="status">Signing you in…</p>}
       {err && <div className="banner err" role="alert">{err}</div>}
       {mode === 'fallback' && (
-        <form action={signInWithProvider} className="row">
+        <form action={signInWithProvider}>
           <input type="hidden" name="next" value={next} />
-          <button className="btn ghost" name="provider" value="google" type="submit">Continue with Google</button>
+          <button className="btn ghost wide" name="provider" value="google" type="submit">Continue with Google</button>
         </form>
       )}
     </div>

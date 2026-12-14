@@ -461,3 +461,14 @@ details.past > summary::before { content: '▸'; color: var(--faint); } details.
 @media (max-width: 420px) { .ngrid-row { grid-template-columns: minmax(0, 1fr) repeat(3, 44px); padding: 10px 8px; } }
 .li.chg { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; }
 @media (max-width: 520px) { .li.chg { grid-template-columns: 32px minmax(0, 1fr); } .li.chg > .row { grid-column: 2; justify-content: flex-start !important; } }
+
+/* Sign-in page: one narrow column (Google's button tops out at 400px, so everything matches it). */
+.auth { max-width: 432px; }
+.auth > * { width: 100%; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--faint); font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.auth-email { display: grid; gap: 14px; }
+.auth-email:has(input[type=email]:placeholder-shown) .h-captcha { display: none; } /* the human check appears once an email is typed */
+.btn.wide { width: 100%; }
+/* Google draws its button in an iframe; with the page in dark mode the browser paints that iframe white unless its box is "light". */
+.gsi-box { color-scheme: light; }
