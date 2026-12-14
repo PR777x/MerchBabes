@@ -1,7 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { db, requireUser } from '@/lib/supabase/server';
-import { admin } from '@/lib/supabase/admin';
+import { admin, isSuspended } from '@/lib/supabase/admin';
 import { notify } from '@/lib/notify';
 import { text, toCents, usd } from '@/lib/format';
 import { SIZES } from '@/components/ui';
@@ -68,6 +68,11 @@ export async function answerAsk(requestId: string, yes: boolean, returnTo: strin
   const { data: r } = await svc.from('hero_requests').select('*').eq('id', requestId).maybeSingle();
   if (!r || r.hero_id !== user.id) back(path, 'That ask isn’t yours to answer.');
   if (r.status !== 'open') back(path, 'That ask was already answered or withdrawn.');
+  if (await isSuspended(user.id)) back(path, 'Your account is suspended, so you can’t answer asks.');
+  if (yes && await isSuspended(r.fan_id)) {
+    await svc.from('hero_requests').update({ status: 'cancelled' }).eq('id', r.id).eq('status', 'open');
+    back(path, 'That fan’s account is suspended, so the ask was closed.');
+  }
   const { data: sh } = await svc.from('shows').select('id,name,lineup,starts_on,venue,city').eq('id', r.show_id).maybeSingle();
   if (!yes) {
     await svc.from('hero_requests').update({ status: 'declined' }).eq('id', r.id).eq('status', 'open');
@@ -87,6 +92,7 @@ export async function answerAsk(requestId: string, yes: boolean, returnTo: strin
 
 export async function cancelAsk(requestId: string) {
   const user = await requireUser('/me#asks');
+  if (await isSuspended(user.id)) back('/me#asks', 'Your account is suspended, so you can’t change asks.');
   const { data } = await admin().from('hero_requests').update({ status: 'cancelled' }).eq('id', requestId).eq('fan_id', user.id).eq('status', 'open').select('id').maybeSingle();
   back('/me#asks', data ? 'Ask withdrawn.' : 'That ask was already answered.', data ? 'm' : 'e');
 }

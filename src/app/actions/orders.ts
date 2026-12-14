@@ -1,7 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { db, requireUser } from '@/lib/supabase/server';
-import { admin, isAdmin } from '@/lib/supabase/admin';
+import { admin, isAdmin, isSuspended } from '@/lib/supabase/admin';
 import { stripe } from '@/lib/stripe';
 import { env } from '@/lib/env';
 import { buyCheapestLabel, PARCELS, ShippingError, type ParcelKey } from '@/lib/shippo';
@@ -106,6 +106,7 @@ export async function reportProblem(orderId: string, form: FormData) {
   if (o.buyer_id !== user.id && !(direct && o.seller_id === user.id)) back(path, 'Only the fan can report a problem.');
   const reason = text(form.get('reason'), 600);
   if (reason.length < 10) back(path, 'Tell the admin what went wrong, in a sentence or two.');
+  if (await isSuspended(user.id)) back(path, `Your account is suspended, so you can only finish this deal. For a problem, email ${process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'the board admin'}.`);
   const { data } = await admin().from('orders').update({ status: 'disputed', dispute_reason: reason })
     .eq('id', o.id).in('status', direct ? ['awaiting_handoff', 'handed_off'] : ['paid', 'label_created', 'shipped', 'delivered']).select('id').maybeSingle();
   if (!data) back(path, 'This order can’t be disputed from its current state.');

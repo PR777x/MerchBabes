@@ -87,7 +87,7 @@ Phone alerts need `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; withou
 
 ### Database rule tests
 
-`supabase/tests/run.sh` runs 248 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
+`supabase/tests/run.sh` runs 263 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
 
 ---
 

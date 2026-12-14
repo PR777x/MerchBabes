@@ -1,4 +1,4 @@
-import { admin } from '@/lib/supabase/admin';
+import { admin, isSuspended } from '@/lib/supabase/admin';
 import { applyPitlogRemove, applyPitlogUpsert, authorizedPitlog } from '@/lib/pitlog';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,8 @@ export async function POST(req: Request) {
     return json({ ok: true });
   }
   if (!showId) return json({ error: 'bad request' }, 400);
+  // Suspended accounts are read-only: Pit Log changes aren't applied (Pit Log itself is unaffected).
+  if (await isSuspended(link.user_id)) return json({ ok: true, skipped: 'suspended' });
   if (b.op === 'remove') { await applyPitlogRemove(link.user_id, showId); return json({ ok: true }); }
   if (b.op === 'upsert' && b.show) return json({ ok: true, show_id: await applyPitlogUpsert(link.user_id, showId, b.show) });
   return json({ error: 'unknown op' }, 400);

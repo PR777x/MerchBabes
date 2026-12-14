@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0019_suspended_read_only.sql && $P0 -d t -f $S/migrations/0019_suspended_read_only.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -335,7 +335,7 @@ t "deal notices can't be switched off" '^1$' "$(svc "select count(*) from notifi
 t "other categories still arrive" '^1$' "$(svc "select count(*) from notifications where user_id='$A' and title='show news'")"
 # ---- 0017: migration log ----
 # (0003 makes the Supabase storage bucket, which this local Postgres doesn't have.)
-t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy')")"
+t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy','0019_suspended_read_only')")"
 t "this one logs itself, not as detected" '^f$' "$(svc "select detected from migration_log where name='0017_migration_log'")"
 t "migration log is server-only" 'permission denied' "$(as $A "select count(*) from migration_log")"
 # ---- 0018: launch privacy ----
@@ -365,3 +365,36 @@ t "scrubbed account is anonymous" '^deleted_[0-9a-f]+\|Deleted account\|true\|tr
 t "scrubbed account's going and follows are gone" '^0$' "$(svc "select (select count(*) from show_going where user_id='$X')+(select count(*) from follows where user_id='$X')+(select count(*) from user_follows where '$X' in (follower,followee))")"
 t "scrubbed account's open listings come down" '^0$' "$(svc "select count(*) from wants where owner_id='$X' and status='open'")"
 t "this migration logs itself" '^1$' "$(svc "select count(*) from migration_log where name='0018_launch_privacy'")"
+# ---- 0019: suspended accounts are read-only, except finishing a deal ----
+B=aaaaaaaa-0000-0000-0000-000000000009; C=aaaaaaaa-0000-0000-0000-000000000010
+$P -c "insert into auth.users(id,email,raw_user_meta_data) values ('$B','b@x','{}'),('$C','c@x','{}')" >/dev/null
+svc "update app_settings set value=0 where key='payments_enabled'" >/dev/null
+WB1=$(as $B "insert into wants(owner_id,artist,item) values ('$B','Tool','Tee') returning id")
+WB2=$(as $B "insert into wants(owner_id,artist,item) values ('$B','Tool','Pin') returning id")
+as $B "update wants set status='cancelled' where id='$WB2'" >/dev/null
+OB=$(as $C "insert into offers(want_id,hero_id,price_cents) values ('$WB1','$C',3000) returning id")
+DB=$(as $B "select accept_offer('$OB')")
+SB=$(as $B "insert into shows(created_by,name,lineup,starts_on,venue,city) values ('$B','Ban Night','{Tool}','2031-10-10','Arena','Philadelphia, PA') returning id")
+DRB=$(as $B "insert into drops(hero_id,artist,item,price_cents,qty,availability) values ('$B','Tool','Poster',2000,1,'in_hand') returning id")
+as $B "update drops set status='closed' where id='$DRB'" >/dev/null
+t "setup: deal started before the suspension" '^[0-9a-f-]{36}$' "$DB"
+WA=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Tool','Hat') returning id")
+OBH=$(as $B "insert into offers(want_id,hero_id,price_cents) values ('$WA','$B',2500) returning id")
+DBH=$(as $A "select accept_offer('$OBH')")
+svc "select ban_user('$B')" >/dev/null
+t "suspended: can't reopen a cancelled want" 'suspended' "$(as $B "update wants set status='open' where id='$WB2'")"
+as $B "update wants set item='Hoodie' where id='$WB1'" >/dev/null
+t "suspended: can't edit a want" '^Tee$' "$(svc "select item from wants where id='$WB1'")"
+t "suspended: can't edit their show" 'suspended' "$(as $B "update shows set name='Renamed' where id='$SB'")"
+as $B "update drops set status='available' where id='$DRB'" >/dev/null
+t "suspended: can't reopen a drop" '^removed$' "$(svc "select status from drops where id='$DRB'")"
+t "suspended: can't edit their profile" 'suspended' "$(as $B "update profiles set bio='hi' where id='$B'")"
+t "suspended: can't cancel the deal" 'suspended' "$(as $B "select direct_cancel('$DB')")"
+t "suspended: can't post anything new" 'suspended' "$(as $B "insert into wants(owner_id,artist,item) values ('$B','x','y')")"
+t "suspended: the other side can still mark it handed over" '^$|[0-9a-f-]{36}' "$(as $C "select direct_handed_off('$DB','at the table')")"
+t "suspended: fan can still confirm they got it" '^$|[0-9a-f-]{36}' "$(as $B "select direct_confirm('$DB')")"
+t "deal completes and want is fulfilled" '^released\|fulfilled$' "$(svc "select o.status||'|'||w.status from orders o, wants w where o.id='$DB' and w.id='$WB1'")"
+t "suspended hero can still mark a deal handed over" '^$|[0-9a-f-]{36}' "$(as $B "select direct_handed_off('$DBH','at the table')")"
+t "suspended hero can't send a photo check" 'suspended' "$(as $B "insert into photo_checks(order_id,author_id,photo_url) values ('$DBH','$B','https://x.test/p.jpg')")"
+t "admin can still change their things" '^1$' "$(svc "with u as (update shows set status='removed' where id='$SB' returning 1) select count(*) from u")"
+t "other people are unaffected" '^1$' "$(as $A "with u as (update shows set name='Price Night!' where id='$S2' returning 1) select count(*) from u")"

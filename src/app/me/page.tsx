@@ -44,7 +44,10 @@ export default async function Me({ searchParams }: { searchParams: Promise<Recor
     ? await s.from('wants').select('id,artist,item,max_cents,show_name').in('show_id', showIds.slice(0, 100)).eq('status', 'open').neq('owner_id', user.id).order('created_at', { ascending: false }).limit(20)
     : { data: [] };
 
+  const { data: ban } = await s.from('profiles').select('banned').eq('id', user.id).maybeSingle();
+  const suspended = !!(ban as { banned?: boolean } | null)?.banned;
   const dashboard = <>
+    {suspended && <div className="notice" role="alert" style={{ margin: 0 }}><b>Your account is suspended.</b> Your wants and drops were taken down and you can’t post, edit or message. You can still finish a deal that’s already under way: mark it handed over, enter the fan’s code, or confirm you got it. Questions: {process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'contact the board admin'}.</div>}
     {tonight && <Link className="tonight-cta" href="/tonight"><span className="mono">Show night</span><b>{tonight.shows!.name} is today</b><span>Open show night mode →</span></Link>}
     {!!askedMe?.length && <section className="panel" id="asks">
       <h2>Asked of you · {askedMe.length}</h2>
