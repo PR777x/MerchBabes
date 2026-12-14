@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/supabase/server';
-import { signInWithEmail, signInWithProvider } from '@/app/actions/auth';
+import { signInWithEmail } from '@/app/actions/auth';
+import { GoogleSignIn } from '@/components/GoogleSignIn';
 import { Banner } from '@/components/ui';
 import Script from 'next/script';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -15,10 +16,8 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
     <div className="wrap page" style={{ maxWidth: 520 }}>
       <h1>Sign in</h1>
       <Banner sp={sp} />
-      <form action={signInWithProvider} className="row">
-        <input type="hidden" name="next" value={next} />
-        <button className="btn ghost" name="provider" value="google" type="submit">Continue with Google</button>
-      </form>
+      {/* GOOGLE_CLIENT_ID: the Web client ID from Google Cloud (public; it's in the page). Unset → the old redirect button. */}
+      <GoogleSignIn clientId={process.env.GOOGLE_CLIENT_ID || undefined} next={next.startsWith('/') && !next.startsWith('//') ? next : '/'} />
       <form action={signInWithEmail} className="panel">
         <input type="hidden" name="next" value={next} />
         <label className="f"><span>Or get a sign-in link by email</span><input className="inp" id="email" name="email" type="email" required autoComplete="email" placeholder="you@example.com" /></label>
