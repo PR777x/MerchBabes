@@ -53,7 +53,7 @@ edit → push to main → GitHub Actions "Lockfile and build check" (tests, type
 
 ## Database changes (the SQL routine)
 
-Every database change is a numbered file in `supabase/migrations/` (0001 → 0018 so far). They are **not applied automatically**:
+Every database change is a numbered file in `supabase/migrations/` (0001 → 0019 so far). They are **not applied automatically**:
 
 1. Write the next file, e.g. `0019_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`). **End it with the log line**, so Admin → Changes knows it was run:
    ```sql
@@ -87,7 +87,7 @@ Phone alerts need `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; withou
 
 ### Database rule tests
 
-`supabase/tests/run.sh` runs 248 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
+`supabase/tests/run.sh` runs 266 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
 
 ---
 

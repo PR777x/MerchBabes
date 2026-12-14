@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0019_suspended_edits_trust_privacy.sql && $P0 -d t -f $S/migrations/0019_suspended_edits_trust_privacy.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -335,7 +335,7 @@ t "deal notices can't be switched off" '^1$' "$(svc "select count(*) from notifi
 t "other categories still arrive" '^1$' "$(svc "select count(*) from notifications where user_id='$A' and title='show news'")"
 # ---- 0017: migration log ----
 # (0003 makes the Supabase storage bucket, which this local Postgres doesn't have.)
-t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy')")"
+t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy','0019_suspended_edits_trust_privacy')")"
 t "this one logs itself, not as detected" '^f$' "$(svc "select detected from migration_log where name='0017_migration_log'")"
 t "migration log is server-only" 'permission denied' "$(as $A "select count(*) from migration_log")"
 # ---- 0018: launch privacy ----
@@ -365,3 +365,41 @@ t "scrubbed account is anonymous" '^deleted_[0-9a-f]+\|Deleted account\|true\|tr
 t "scrubbed account's going and follows are gone" '^0$' "$(svc "select (select count(*) from show_going where user_id='$X')+(select count(*) from follows where user_id='$X')+(select count(*) from user_follows where '$X' in (follower,followee))")"
 t "scrubbed account's open listings come down" '^0$' "$(svc "select count(*) from wants where owner_id='$X' and status='open'")"
 t "this migration logs itself" '^1$' "$(svc "select count(*) from migration_log where name='0018_launch_privacy'")"
+
+# ===== 0019: suspended accounts can't edit or reopen; trust line respects "Show my past shows" =====
+B=aaaaaaaa-0000-0000-0000-0000000000b1; Y=aaaaaaaa-0000-0000-0000-0000000000c1
+$P -c "insert into auth.users(id,email,raw_user_meta_data) values ('$B','b@x','{}'),('$Y','y@x','{}')" >/dev/null
+svc "update app_settings set value=0 where key='payments_enabled'" >/dev/null
+BW=$(as $B "insert into wants(owner_id,artist,item) values ('$B','Ghost','Hoodie') returning id")
+BC=$(as $B "insert into wants(owner_id,artist,item) values ('$B','Ghost','Pin') returning id"); as $B "update wants set status='cancelled' where id='$BC'" >/dev/null
+BS=$(as $B "insert into shows(created_by,name,starts_on,venue,city) values ('$B','Ghost live',current_date+30,'The Met','Philadelphia') returning id")
+BD=$(as $B "insert into wants(owner_id,artist,item) values ('$B','Ghost','Poster') returning id")
+BO=$(as $H "insert into offers(want_id,hero_id,price_cents) values ('$BD','$H',3000) returning id")
+BORD=$(as $B "select accept_offer('$BO')")
+t "deal set up before the suspension" '^[0-9a-f-]{36}$' "$BORD"
+svc "update profiles set banned=true where id='$B'" >/dev/null
+t "suspended can't reopen a cancelled want" 'suspended' "$(as $B "update wants set status='open' where id='$BC'")"
+t "suspended can't edit a want" 'suspended' "$(as $B "update wants set item='Something else' where id='$BW'")"
+t "suspended can't cancel and edit at once" 'suspended' "$(as $B "update wants set status='cancelled', notes='x' where id='$BW'")"
+t "suspended can still take a want down" "$BW" "$(as $B "update wants set status='cancelled' where id='$BW' returning id")"
+t "suspended can't edit their show" 'suspended' "$(as $B "update shows set name='Renamed' where id='$BS'")"
+t "suspended can still cancel their show" "$BS" "$(as $B "update shows set status='cancelled' where id='$BS' returning id")"
+t "deal steps still work for a suspended account" '^$' "$(as $B "select direct_cancel('$BORD')")"
+t "the cancelled deal reopened the want" '^open$' "$(svc "select status from wants where id='$BD'")"
+t "server can still edit a suspended account's listing" "$BC" "$(svc "update wants set status='removed' where id='$BC' returning id")"
+AW=$(as $A "insert into wants(owner_id,artist,item) values ('$A','Ghost','Cap') returning id")
+t "other people can still edit their own" "$AW" "$(as $A "update wants set notes='still fine' where id='$AW' returning id")"
+svc "update app_settings set value=1 where key='payments_enabled'" >/dev/null
+PS=$(svc "insert into shows(created_by,name,starts_on,venue,city) values (null,'Old show',current_date-10,'The Met','Philadelphia') returning id")
+TS=$(svc "insert into shows(created_by,name,starts_on,venue,city) values (null,'Last night',current_date-1,'The Met','Philadelphia') returning id")
+svc "insert into show_going(show_id,user_id) values ('$PS','$Y'),('$TS','$Y')" >/dev/null
+svc "insert into attended(user_id,pitlog_show_id,date) values ('$Y','pl-1',current_date-40)" >/dev/null
+t "trust line hides past shows by default" '^$' "$(as $A "select shows from trust_stats(array['$Y']::uuid[])")"
+t "signed-out visitors don't see them either" '^$' "$($P -c "set role anon;" -c "select shows from trust_stats(array['$Y']::uuid[])" 2>&1 | pick)"
+t "you see your own count (last night not counted yet)" '^2$' "$(as $Y "select shows from trust_stats(array['$Y']::uuid[])")"
+svc "update profiles set history_public=true where id='$Y'" >/dev/null
+t "shared history shows the count" '^2$' "$(as $A "select shows from trust_stats(array['$Y']::uuid[])")"
+svc "update profiles set hidden=true where id='$Y'" >/dev/null
+t "a hidden profile's count stays hidden" '^$' "$(as $A "select shows from trust_stats(array['$Y']::uuid[])")"
+t "the rest of the trust line still works" '^0\|0$' "$(as $A "select deals||'|'||hero_deals from trust_stats(array['$Y']::uuid[])")"
+t "0019 logs itself" '^1$' "$(svc "select count(*) from migration_log where name='0019_suspended_edits_trust_privacy'")"
