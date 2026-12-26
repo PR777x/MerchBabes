@@ -1,5 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { safePath } from '@/lib/path';
 import { db, requireUser } from '@/lib/supabase/server';
 import { admin, isSuspended } from '@/lib/supabase/admin';
 import { notify } from '@/lib/notify';
@@ -7,7 +8,7 @@ import { text, toCents, usd } from '@/lib/format';
 import { SIZES } from '@/components/ui';
 import { back, friendly, overLimit, requireAdult } from './util';
 
-const safe = (p: string, fallback: string) => (p.startsWith('/') && !p.startsWith('//') ? p : fallback);
+const safe = safePath;
 
 /* ---------- Merch table price board ---------- */
 export async function addPrice(showId: string, returnTo: string, form: FormData) {
@@ -79,13 +80,16 @@ export async function answerAsk(requestId: string, yes: boolean, returnTo: strin
     await notify(r.fan_id, { subject: `Can’t grab it this time: ${r.item}`, body: `The hero you asked for ${sh?.name ?? 'the show'} can’t grab it. Post a want so other heroes going can see it.`, path: `/wants/new?show_id=${r.show_id}`, cta: 'Post a want' });
     back(path, 'Declined. The fan was told.', 'm');
   }
+  // Claim the ask first, so a double tap can't post the want twice.
+  const { data: mine } = await svc.from('hero_requests').update({ status: 'accepted' }).eq('id', r.id).eq('status', 'open').select('id').maybeSingle();
+  if (!mine) back(path, 'That ask was already answered or withdrawn.');
   const { data: w, error } = await svc.from('wants').insert({
     owner_id: r.fan_id, artist: (sh?.lineup?.[0] ?? sh?.name ?? 'Band').slice(0, 80), item: r.item, size: r.size || 'None', max_cents: r.max_cents,
     show_name: sh?.name ?? '', show_date: sh?.starts_on ?? null, venue: sh?.venue ?? '', city: sh?.city ?? '', show_id: r.show_id,
     notes: r.note ? `Asked a hero directly: ${r.note}`.slice(0, 600) : 'Asked a hero directly.',
   }).select('id').single();
-  if (error || !w) back(path, 'That didn’t work. Try again.');
-  await svc.from('hero_requests').update({ status: 'accepted', want_id: w.id }).eq('id', r.id).eq('status', 'open');
+  if (error || !w) { await svc.from('hero_requests').update({ status: 'open' }).eq('id', r.id).eq('status', 'accepted').is('want_id', null); back(path, 'That didn’t work. Try again.'); }
+  await svc.from('hero_requests').update({ want_id: w.id }).eq('id', r.id);
   await notify(r.fan_id, { subject: `Yes! They’ll try to grab: ${r.item}`, body: `Your hero said yes for ${sh?.name ?? 'the show'}. Watch for their offer on your want and accept it to lock them in.`, path: `/wants/${w.id}`, cta: 'Open the want' });
   redirect(`/wants/${w.id}?m=${encodeURIComponent('Said yes. Make your offer below, and the fan accepts it to lock you in.')}`);
 }

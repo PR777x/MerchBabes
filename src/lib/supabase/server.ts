@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
@@ -18,11 +19,12 @@ export async function db() {
   });
 }
 
-export async function currentUser() {
+/** Who's signed in. Asked once per page view, however many parts of the page need it. */
+export const currentUser = cache(async () => {
   const s = await db();
   const { data } = await s.auth.getUser();
   return data.user ?? null;
-}
+});
 
 export async function requireUser(next: string) {
   const user = await currentUser();

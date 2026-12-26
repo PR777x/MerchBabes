@@ -31,8 +31,8 @@ jobs:
             git commit -m "Update package-lock.json"
             git push
           fi
-      - name: Import parser tests
-        run: node --test scripts/catalog.test.mjs
+      - name: Import parser and return-address tests
+        run: node --test scripts/*.test.mjs
       - name: Type-check
         run: npx tsc --noEmit
       - name: Build

@@ -1,8 +1,10 @@
 import 'server-only';
+import { safePath } from '@/lib/path';
 import { redirect } from 'next/navigation';
 
 /** Sends the user back to `path` with a message the page shows in a banner. */
-export function back(path: string, message: string, kind: 'e' | 'm' = 'e'): never {
+export function back(to: string, message: string, kind: 'e' | 'm' = 'e'): never {
+  const path = safePath(to);
   const sep = path.includes('?') ? '&' : '?';
   redirect(`${path}${sep}${kind}=${encodeURIComponent(message)}`);
 }

@@ -5,11 +5,16 @@ import { pushTo } from '@/lib/push';
 
 type Sub = { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
 
+/** Our server posts to this address, so it can't be an internal one: a normal https host name, no IP address or port. */
+function publicHttps(u: string) {
+  try { const x = new URL(u); return x.protocol === 'https:' && !x.port && !x.username && /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(x.hostname) && !/\.(internal|local|localhost)$/i.test(x.hostname); } catch { return false; }
+}
+
 /** Called from the phone-alerts switch after the browser hands us its push subscription. */
 export async function savePushSub(sub: Sub) {
   const user = await requireUser('/me/settings');
   const endpoint = String(sub?.endpoint ?? ''), p256dh = String(sub?.keys?.p256dh ?? ''), auth = String(sub?.keys?.auth ?? '');
-  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) return { ok: false };
+  if (!publicHttps(endpoint) || endpoint.length > 1000 || !p256dh || p256dh.length > 200 || !auth || auth.length > 100) return { ok: false };
   const { error } = await admin().from('push_subs').upsert({ endpoint, user_id: user.id, p256dh, auth });
   return { ok: !error };
 }

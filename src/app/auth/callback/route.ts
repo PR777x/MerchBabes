@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { safePath } from '@/lib/path';
 import { db } from '@/lib/supabase/server';
 import { env } from '@/lib/env';
 import { landingPath } from '@/lib/landing';
@@ -12,7 +13,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get('code');
   const nextRaw = url.searchParams.get('next') ?? '/';
-  const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/';
+  const next = safePath(nextRaw);
   if (code) {
     const s = await db();
     const { error } = await s.auth.exchangeCodeForSession(code);

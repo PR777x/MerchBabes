@@ -1,5 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { safePath } from '@/lib/path';
 import { db, requireUser } from '@/lib/supabase/server';
 import { admin } from '@/lib/supabase/admin';
 import { removeOwnPhoto } from '@/lib/photos';
@@ -20,10 +21,42 @@ export async function savePrivacy(form: FormData) {
 /** The "I'm 18 or older" box, for people who joined before it was on the welcome page. */
 export async function confirmAdult(next: string, form: FormData) {
   await requireUser('/welcome');
-  const to = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  const to = safePath(next);
   if (form.get('adult') !== 'on') back(`/welcome?adult=1&next=${encodeURIComponent(to)}`, 'Tick the box to confirm you’re 18 or older.');
   await (await db()).rpc('confirm_adult', {});
   redirect(to);
+}
+
+type Svc = ReturnType<typeof admin>;
+const fileOf = (url: string | null | undefined) => (url ?? '').split('?')[0].split('/').pop() ?? '';
+
+/** File names of this person's photos that show in someone else's deal: photo checks, and the listing the deal came from. */
+async function dealPhotos(svc: Svc, userId: string): Promise<Set<string> | null> {
+  const { data: orders, error } = await svc.from('orders').select('id,want_id,drop_id').or(`buyer_id.eq.${userId},seller_id.eq.${userId}`).limit(1000);
+  if (error) return null;
+  const ids = (k: 'id' | 'want_id' | 'drop_id') => ((orders ?? []) as Record<string, string | null>[]).map((o) => o[k]).filter((x): x is string => !!x);
+  const [checks, wants, drops] = await Promise.all([
+    svc.from('photo_checks').select('photo_url').eq('author_id', userId).limit(1000),
+    svc.from('wants').select('photo_url').eq('owner_id', userId).in('id', ids('want_id')).limit(1000),
+    svc.from('drops').select('photo_urls').eq('hero_id', userId).in('id', ids('drop_id')).limit(1000),
+  ]);
+  if (checks.error || wants.error || drops.error) return null; // not sure what to keep, so the caller keeps everything
+  return new Set([...(checks.data ?? []).map((c) => fileOf(c.photo_url)), ...(wants.data ?? []).map((w) => fileOf(w.photo_url)), ...(drops.data ?? []).flatMap((d) => ((d.photo_urls as string[] | null) ?? []).map(fileOf))]);
+}
+
+/** Empties the person's own folder of the "photos" bucket, minus `keep`. Best effort: never blocks the deletion. */
+async function removeAllPhotos(svc: Svc, userId: string, keep: Set<string> | null = new Set()) {
+  if (!keep) return;
+  try {
+    const names: string[] = [];
+    for (let offset = 0; offset < 20000; offset += 1000) {
+      const { data } = await svc.storage.from('photos').list(userId, { limit: 1000, offset });
+      names.push(...(data ?? []).map((f: { name: string }) => f.name));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    const gone = names.filter((n) => !keep.has(n)).map((n) => `${userId}/${n}`);
+    for (let i = 0; i < gone.length; i += 500) await svc.storage.from('photos').remove(gone.slice(i, i + 500));
+  } catch { /* best effort */ }
 }
 
 /**
@@ -47,11 +80,7 @@ export async function deleteAccount(form: FormData) {
   if (open?.length) back('/me/settings#delete', 'Finish or cancel your open deals first, then you can delete your account.');
 
   if (!deals) {
-    // Photos live in the person's own folder of the "photos" bucket.
-    try {
-      const { data: files } = await svc.storage.from('photos').list(user.id, { limit: 1000 });
-      if (files?.length) await svc.storage.from('photos').remove(files.map((f: { name: string }) => `${user.id}/${f.name}`));
-    } catch { /* best effort */ }
+    await removeAllPhotos(svc, user.id);
     const { error } = await svc.auth.admin.deleteUser(user.id);
     if (error) back('/me/settings#delete', 'That didn’t work. Try again, or email us and we’ll do it for you.');
   } else {
@@ -59,6 +88,8 @@ export async function deleteAccount(form: FormData) {
     const { error } = await svc.rpc('scrub_account', { p_user: user.id });
     if (notYet(error)) back('/me/settings#delete', `${LATER} Until then, email us and we’ll delete it for you.`);
     if (error) back('/me/settings#delete', friendly(error));
+    // Every upload goes, except pictures that are part of the other person's record of a deal.
+    await removeAllPhotos(svc, user.id, await dealPhotos(svc, user.id));
     await removeOwnPhoto(svc, user.id, p!.avatar_url);
     await removeOwnPhoto(svc, user.id, (look as { banner_url?: string | null } | null)?.banner_url ?? null);
     // Soft delete: the sign-in can't be used again and its email is cleared, but the row stays for the deal records.

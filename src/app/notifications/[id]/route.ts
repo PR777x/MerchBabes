@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { safePath } from '@/lib/path';
 import { currentUser, db } from '@/lib/supabase/server';
 import { env } from '@/lib/env';
 
@@ -14,6 +15,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!Number.isSafeInteger(n)) return NextResponse.redirect(`${env.siteUrl}/notifications`);
   const { data } = await s.from('notifications').select('link').eq('id', n).maybeSingle();
   await s.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', n).is('read_at', null);
-  const link = typeof data?.link === 'string' && data.link.startsWith('/') && !data.link.startsWith('//') ? data.link : '/notifications';
+  const link = safePath(data?.link, '/notifications');
   return NextResponse.redirect(`${env.siteUrl}${link}`);
 }

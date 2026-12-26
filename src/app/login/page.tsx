@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { safePath } from '@/lib/path';
 import { currentUser } from '@/lib/supabase/server';
 import { signInWithEmail } from '@/app/actions/auth';
 import { GoogleSignIn } from '@/components/GoogleSignIn';
@@ -9,7 +10,7 @@ import { SubmitButton } from '@/components/SubmitButton';
 export default async function Login({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const raw = typeof sp.next === 'string' ? sp.next : '/';
-  const next = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+  const next = safePath(raw);
   if (await currentUser()) redirect(next);
   // hCaptcha (Supabase → Attack Protection). The widget adds an h-captcha-response field to the form it sits in.
   // It stays out of sight until someone types an email (CSS in .auth), so the page opens with just two choices.

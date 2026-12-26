@@ -1,11 +1,12 @@
 'use server';
 import { db, requireUser } from '@/lib/supabase/server';
+import { safePath } from '@/lib/path';
 import { text, toCents } from '@/lib/format';
 import { SIZES } from '@/components/ui';
 import { describe } from '@/lib/searches';
 import { back, friendly } from './util';
 
-const safe = (p: unknown, fallback: string) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') ? p : fallback);
+const safe = safePath;
 
 /** Save a search: get a bell, phone and morning-email alert when a matching drop or want goes up. */
 export async function saveSearch(form: FormData) {

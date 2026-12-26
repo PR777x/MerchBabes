@@ -1,11 +1,12 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { safePath } from '@/lib/path';
 import { db } from '@/lib/supabase/server';
 import { env } from '@/lib/env';
 import { landingPath } from '@/lib/landing';
 import { back } from './util';
 
-const safeNext = (v: FormDataEntryValue | null) => { const s = String(v ?? '/'); return s.startsWith('/') && !s.startsWith('//') ? s : '/'; };
+const safeNext = (v: FormDataEntryValue | null) => safePath(String(v ?? '/'));
 
 export async function signInWithEmail(form: FormData) {
   const email = String(form.get('email') ?? '').trim();

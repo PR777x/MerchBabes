@@ -1,5 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { safePath } from '@/lib/path';
 import { revalidatePath } from 'next/cache';
 import { db, requireUser } from '@/lib/supabase/server';
 import { uploadPhoto } from '@/lib/photos';
@@ -80,7 +81,7 @@ export async function updateWant(wantId: string, form: FormData) {
 }
 
 export async function setWantStatus(wantId: string, status: 'open' | 'cancelled', returnTo: string) {
-  const to = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : `/wants/${wantId}`;
+  const to = safePath(returnTo, `/wants/${wantId}`);
   await requireUser(to);
   const s = await db();
   const { error } = await s.from('wants').update({ status }).eq('id', wantId);
@@ -183,7 +184,7 @@ export async function updateDrop(dropId: string, form: FormData) {
 }
 
 export async function setDropStatus(dropId: string, status: 'available' | 'closed', returnTo: string) {
-  const to = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : `/drops/${dropId}`;
+  const to = safePath(returnTo, `/drops/${dropId}`);
   await requireUser(to);
   const s = await db();
   const { error } = await s.from('drops').update({ status }).eq('id', dropId);
@@ -230,7 +231,9 @@ export async function acceptClaim(dropId: string, claimId: string) {
 }
 
 // ---------- threads ----------
-export async function postMessage(kind: 'want' | 'drop' | 'order', threadId: string, returnTo: string, form: FormData) {
+export async function postMessage(kind: 'want' | 'drop' | 'order', threadId: string, returnToRaw: string, form: FormData) {
+  // This address goes into the other person's email, so it has to be the thread's own page.
+  const returnTo = safePath(returnToRaw, { want: `/wants/${threadId}`, drop: `/drops/${threadId}`, order: `/orders/${threadId}` }[kind] ?? '/');
   const user = await requireUser(returnTo);
   const body = text(form.get('body'), 600);
   if (!body) back(returnTo, 'Write a message first.');
@@ -273,7 +276,7 @@ export async function saveWelcome(next: string, form: FormData) {
   // Optional starter follows: "Ghost, Spiritbox" → up to 10 bands. Ignored if follows aren't set up yet.
   const bands = [...new Map(String(form.get('bands') ?? '').split(/[,\n]/).map((b) => b.replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean).map((b) => [b.toLowerCase(), b] as const)).values()].slice(0, 10);
   if (bands.length) await s.from('follows').insert(bands.map((artist) => ({ user_id: user.id, artist })));
-  const dest = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  const dest = safePath(next);
   redirect(`${dest}${dest.includes('?') ? '&' : '?'}m=${encodeURIComponent(`Welcome, ${display}.`)}`);
 }
 

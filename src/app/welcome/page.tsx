@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { safePath } from '@/lib/path';
 import { db, requireUser } from '@/lib/supabase/server';
 import { saveWelcome } from '@/app/actions/listings';
 import { isDefaultHandle } from '@/lib/format';
@@ -13,7 +14,7 @@ export const metadata = { title: 'Welcome · MerchBabes' };
 export default async function Welcome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser('/welcome');
   const sp = await searchParams;
-  const next = typeof sp.next === 'string' && sp.next.startsWith('/') && !sp.next.startsWith('//') ? sp.next : '/';
+  const next = safePath(sp.next);
   const { data: p } = await (await db()).from('profiles').select('handle,display_name,home_metro,bio').eq('id', user.id).single();
   const adult = await adultConfirmed(await db());
   // Joined before the 18+ box existed: just the box.

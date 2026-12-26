@@ -4,7 +4,8 @@ import { every, loadDeals, loadPeople } from '@/lib/adminData';
 
 export const dynamic = 'force-dynamic';
 
-const cell = (v: unknown) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// Text that starts like a formula gets a leading ' so Excel and Sheets show it instead of running it.
+const cell = (v: unknown) => { const raw = v == null ? '' : String(v), s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw; return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(cell).join(',')).join('\n') + '\n';
 const file = (body: string, name: string, type: string) => new Response(body, { headers: { 'Content-Type': `${type}; charset=utf-8`, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' } });
 

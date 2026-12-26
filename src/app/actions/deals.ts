@@ -1,11 +1,12 @@
 'use server';
 import { db, requireUser } from '@/lib/supabase/server';
+import { safePath } from '@/lib/path';
 import { notify } from '@/lib/notify';
 import { uploadPhoto } from '@/lib/photos';
 import { text } from '@/lib/format';
 import { back, friendly } from './util';
 
-const safe = (p: string, fallback: string) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') ? p : fallback);
+const safe = safePath;
 const before0013 = (e: { message?: string } | null) => !!e && /handoff_|photo_check|does not exist|schema cache/.test(e.message ?? '');
 
 async function dealFor(orderId: string, path: string) {

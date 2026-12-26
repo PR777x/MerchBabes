@@ -1,9 +1,10 @@
 'use server';
 import { db, requireUser } from '@/lib/supabase/server';
+import { safePath } from '@/lib/path';
 import { alertOne } from '@/lib/alerts';
 import { back, friendly } from './util';
 
-const safe = (p: string, fallback: string) => (typeof p === 'string' && p.startsWith('/') && !p.startsWith('//') ? p : fallback);
+const safe = safePath;
 
 export async function followPerson(personId: string, returnTo: string) {
   const path = safe(returnTo, '/people');

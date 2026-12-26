@@ -1,4 +1,5 @@
 import 'server-only';
+import { safePath } from '@/lib/path';
 import { admin } from '@/lib/supabase/admin';
 import { env } from '@/lib/env';
 import { pushTo } from '@/lib/push';
@@ -42,8 +43,9 @@ async function send(to: string, n: Note, userId: string, cat: Cat | 'admin') {
 
 const emailOn = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 
-export async function notify(userId: string | null | undefined, n: Note) {
+export async function notify(userId: string | null | undefined, note: Note) {
   if (!userId) return;
+  const n = { ...note, path: safePath(note.path) }; // the email joins this onto the site address
   const cat = catOf(n);
   const pref = cat === 'admin' ? { p: true, e: true, off: false } : prefFor((await prefsOf([userId])).get(userId), cat);
   if (pref.off) return; // switched off entirely (the database skips the bell row too)
