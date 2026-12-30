@@ -38,13 +38,13 @@ $$;
 -- Which show of the night a name says it is: "(Early Show)" → early.
 create or replace function public.show_set(t text) returns text
 language sql immutable as $$
-  select coalesce((select lower(coalesce(m[1], 'matinee')) from regexp_match(coalesce(t, ''), '\m(early|late|matinee|evening|1st|2nd|first|second)[\s-]+(?:show|set|performance)\M|\mmatinee\M', 'i') m), '')
+  select coalesce((select lower(coalesce(m[1], 'matinee')) from regexp_match(coalesce(t, ''), '\m(early|late|matinee|evening|1st|2nd|first|second)[\s-]+(?:show|set|performance)\M|\mmatinee\M', 'i') m where m is not null), '')
 $$;
 
 create or replace function public.same_show(a public.shows, b public.shows) returns boolean
 language plpgsql immutable set search_path = public as $$
 declare
-  pass text := '\m(pass|passes|package|(\d+|two|three|four)[\s-]*(day|night)s?|weekend[\s-]*(ticket|ga|vip|admission)s?|weekender)\M';
+  pass text := '\m(pass|passes|(?<!hotel )packages?|subscriptions?|(\d+|two|three|four)[\s-]*(day|night)s?|weekend[\s-]*(ticket|ga|vip|admission)s?|weekender)\M';
   h text; g text; x text; y text; sa text; sb text; same_city boolean; same_street boolean;
 begin
   if a.starts_on <> b.starts_on or a.doors = '' or a.doors <> b.doors then return false; end if;
@@ -66,7 +66,7 @@ begin
 end $$;
 
 create or replace function public.is_resale_listing(ext text, url text) returns boolean
-language sql immutable as $$ select coalesce(ext, '') ~* '^Z7r9' or coalesce(url, '') ~* 'ticketmaster\.com/event/Z7r9' $$;
+language sql immutable as $$ select coalesce(ext, '') ~* '^Z7r9' or coalesce(url, '') ~* 'ticketmaster\.com/event/Z7r9|//travel\.ticketmaster\.com/' $$;
 
 -- ===== The list: every upcoming show with more than one imported page. Reads only. =====
 create or replace function public.duplicate_shows() returns table (
@@ -90,9 +90,9 @@ begin
   loop
     if r.slot <> slot then slot := r.slot; keeps := '{}'; end if;
     found_kept := false;
-    for k in select s as rec, s.id, s.venue, s.going_count, s.status from shows s where s.id = any(keeps) order by array_position(keeps, s.id) loop
+    for k in select s as rec, s.id, s.name, s.venue, s.going_count, s.status from shows s where s.id = any(keeps) order by array_position(keeps, s.id) loop
       if same_show(k.rec, r.rec) then
-        kept_id := k.id; copy_id := r.id; show_date := (r.rec).starts_on; start_time := (r.rec).doors; show := (r.rec).name;
+        kept_id := k.id; copy_id := r.id; show_date := (r.rec).starts_on; start_time := (r.rec).doors; show := k.name || case when show_norm(k.name) <> show_norm((r.rec).name) then ' · copy: ' || (r.rec).name else '' end;
         kept_venue := k.venue; copy_venue := (r.rec).venue; city := (r.rec).city;
         kept_has := (select count(*) from wants w where w.show_id = k.id and w.status <> 'removed') || ' wants, ' || (select count(*) from drops d where d.show_id = k.id and d.status <> 'removed') || ' drops, ' || k.going_count || ' going' || case when k.status = 'cancelled' then ', CANCELLED' else '' end;
         copy_has := r.wants || ' wants, ' || r.drops || ' drops, ' || r.going_count || ' going' || case when (r.rec).status = 'cancelled' then ', CANCELLED' else '' end;

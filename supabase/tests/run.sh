@@ -400,6 +400,7 @@ t "admin can still change their things" '^1$' "$(svc "with u as (update shows se
 t "other people are unaffected" '^1$' "$(as $A "with u as (update shows set name='Price Night!' where id='$S2' returning 1) select count(*) from u")"
 # ---- 0021: one page per show ----
 t "the same-show rule agrees with the site's" '^0$' "$(node $S/../scripts/same-show.sql.mjs | $P 2>&1 | pick)"
+t "resale copies and hotel packages aren't the box office" '^true true true false false$' "$($P -c "select concat_ws(' ', is_resale_listing('Z7r9x',null)::text, is_resale_listing('G5','https://www.ticketmaster.com/event/Z7r9x')::text, is_resale_listing('G5','https://travel.ticketmaster.com/en-US/event/1/pf?x')::text, is_resale_listing('G5','https://www.ticketmaster.com/a/event/0C')::text, is_resale_listing(null,null)::text)")"
 F1=aaaaaaaa-0000-0000-0000-0000000021a1; F2=aaaaaaaa-0000-0000-0000-0000000021a2; F3=aaaaaaaa-0000-0000-0000-0000000021a3
 $P -c "insert into auth.users(id,email) values ('$F1','m1@x'),('$F2','m2@x'),('$F3','m3@x')" -c "update profiles set adult_at=now() where id in ('$F1','$F2','$F3')" >/dev/null
 mk(){ $P -c "insert into shows(source,external_id,name,lineup,starts_on,doors,venue,address,city,ticket_url,status) values ('ticketmaster','$1','Deftones - Tour','{Deftones}','$2','$3','Forest Hills Stadium','1 Tennis Pl','Forest Hills, NY','$4','${5:-listed}') returning id" | pick; }

@@ -30,7 +30,7 @@ export async function knownShows(events: ImportEvent[]): Promise<KnownShow[]> {
   const add = (list: Row[]) => { for (const r of list) rows.set(r.id, r); };
   for (let i = 0; i < dates.length; i += 60) add(await everyRow<Row>(() => svc.from('shows').select(COLS).in('starts_on', dates.slice(i, i + 60))));
   for (let i = 0; i < ids.length; i += 100) add(await everyRow<Row>(() => svc.from('shows').select(COLS).in('external_id', ids.slice(i, i + 100))));
-  return [...rows.values()].map((r) => ({ ...night(r), external_id: r.external_id, status: r.status }));
+  return [...rows.values()].map((r) => ({ ...night(r), external_id: r.external_id, status: r.status, url: r.ticket_url }));
 }
 
 /** Upcoming shows that have more than one page. Reads only what any visitor can see, and changes nothing. */

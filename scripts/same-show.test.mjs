@@ -21,6 +21,13 @@ test('a second listing of a show we have adds nothing, whichever way round', () 
   assert.deepEqual(plan([ev('Z7r9copy'), ev('G5box')], [has('G5box')]).ids, ['G5box']);
   assert.deepEqual(plan([ev('Z7r9copy', { cancelled: true })], [has('G5box')]), { events: [], relink: [], joined: 1, ids: [], moves: [] }, 'a resale copy on its own changes nothing');
 });
+const HOTEL = 'https://travel.ticketmaster.com/en-US/event/1/pf?x=1';
+test('a ticket and hotel package counts as a second listing, not the box office', () => {
+  const name = 'Deftones | Official Ticket + Hotel Packages';
+  assert.deepEqual(plan([ev('G5hotel', { name, url: HOTEL }), ev('G5box')]).ids, ['G5box']);
+  assert.deepEqual(plan([ev('G5hotel', { name, url: HOTEL }), ev('G5box')], [has('G5hotel', { name, url: HOTEL })]).moves, ['G5hotel>G5box']);
+  assert.deepEqual(plan([ev('Z7r9copy')], [has('G5hotel', { name, url: HOTEL })]).ids, ['Z7r9copy'], 'so it can’t stand in for a missing box office page either');
+});
 test('early set, late set and second night each keep their page', () => {
   assert.deepEqual(plan([ev('a', { time: '17:30' }), ev('b', { time: '20:30' }), ev('c', { date: '2031-06-18' })]).ids, ['a', 'b', 'c']);
 });
@@ -109,6 +116,7 @@ test('duplicate groups keep the box office page, and leave fans’ own pages alo
   assert.deepEqual(ids([row('Z7r9x'), row('a')]), ['a+Z7r9x']);
   assert.deepEqual(ids([row('Z7r9x', { activity: 2 }), row('a')]), ['a+Z7r9x']);
   assert.deepEqual(ids([row('a'), row('b', { activity: 2 })]), ['b+a'], 'two box office listings: the busier one');
+  assert.deepEqual(ids([row('hotel', { url: HOTEL, activity: 2 }), row('a')]), ['a+hotel'], 'never the hotel package');
   assert.deepEqual(ids([row('a'), row('fan', { source: 'user' }), row('fan2', { source: 'user' })]), []);
   assert.deepEqual(ids([row('a', { time: '17:30' }), row('b', { time: '20:30' }), row('c', { time: '22:30' })]), []);
   assert.ok(isResale({ url: 'https://www.ticketmaster.com/event/Z7r9jZ1AAAF8Z' }) && !isResale({ id: 'G5v', url: 'https://www.ticketmaster.com/x/event/0C00' }));

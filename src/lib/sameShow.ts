@@ -13,8 +13,9 @@ const venueKey = (s: string) => norm(s.replace(/^\s*the\s+/i, ''));
 const stateOf = (city: string) => norm(city.split(',').slice(1).join(','));
 /** "131 West 3rd Street" and "131 W. 3rd St" → "131 w 3rd". The number alone isn't enough: every town has a 100 Something St. */
 const street = (a?: string) => { const m = /^\s*(\d+)\s+(?:(n|s|e|w|north|south|east|west)\.?\s+)?([a-z0-9]+)/i.exec(a ?? ''); return m ? `${m[1]} ${(m[2] ?? '').slice(0, 1)} ${m[3]}`.toLowerCase() : ''; };
-/** A pass covers several nights, or is an extra on top of a ticket, so it's never "the same show" as one of the nights. */
-const PASS = /\b(pass|passes|package|(\d+|two|three|four)[\s-]*(day|night)s?|weekend[\s-]*(ticket|ga|vip|admission)s?|weekender)\b/i;
+/** A pass covers several nights, or is an extra on top of a ticket, so it's never "the same show" as one of the nights.
+ *  A "Ticket + Hotel Package" is for one night, so it does count as that show. */
+const PASS = /\b(pass|passes|(?<!hotel )packages?|subscriptions?|(\d+|two|three|four)[\s-]*(day|night)s?|weekend[\s-]*(ticket|ga|vip|admission)s?|weekender)\b/i;
 /** "(Early Show)" and "(Late Show)" are two shows, even when the feed gives both the same time. */
 const SET = /\b(early|late|matinee|evening|1st|2nd|first|second)[\s-]+(show|set|performance)\b|\bmatinee\b/i;
 const setOf = (s: string) => norm(SET.exec(s)?.[1] ?? SET.exec(s)?.[0]);
@@ -42,12 +43,12 @@ export function sameShow(a: Night, b: Night) {
   return ((!!h && h === g) || (!!n && n === m)) && sameVenue(a, b);
 }
 
-/** Ticketmaster's resale copies have ids that start Z7r9. The box office listing is the better one to keep. */
-export const isResale = (x: { id?: string | null; url?: string | null }) => /^Z7r9/i.test(x.id ?? '') || /ticketmaster\.com\/event\/Z7r9/i.test(x.url ?? '');
+/** Not the box office: a resale copy (Ticketmaster ids that start Z7r9) or a ticket + hotel package. The box office listing is the better one to keep. */
+export const isResale = (x: { id?: string | null; url?: string | null }) => /^Z7r9/i.test(x.id ?? '') || /ticketmaster\.com\/event\/Z7r9|\/\/travel\.ticketmaster\.com\//i.test(x.url ?? '');
 
 // ===== The daily import =====
 export type ImportEvent = Night & { id: string; url?: string | null; cancelled?: boolean; [k: string]: unknown };
-export type KnownShow = Night & { external_id: string | null; status: string };
+export type KnownShow = Night & { external_id: string | null; status: string; url?: string | null };
 export type ImportPlan = { events: ImportEvent[]; relink: { from: string; to: string }[]; joined: number };
 
 /**
@@ -83,7 +84,7 @@ export function planImport(events: ImportEvent[], known: KnownShow[]): ImportPla
       continue;
     }
     const pages = known.filter((k) => k.external_id && sameShow(k, e)), up = pages.filter((k) => k.status !== 'removed');
-    const copy = isResale(e) && up.some((k) => !isResale({ id: k.external_id }) && !out.has(k.external_id!));
+    const copy = isResale(e) && up.some((k) => !isResale({ id: k.external_id, url: k.url }) && !out.has(k.external_id!));
     const takenDown = !removed && !up.length && pages.length > 0; // by the admin, whichever listing turns up
     if (copy || takenDown) joined++;
     else out.set(e.id, e);
