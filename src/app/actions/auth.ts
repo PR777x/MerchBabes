@@ -4,27 +4,29 @@ import { safePath } from '@/lib/path';
 import { db } from '@/lib/supabase/server';
 import { env } from '@/lib/env';
 import { landingPath } from '@/lib/landing';
+import { isReason, loginHref } from '@/lib/signInReason';
 import { back } from './util';
 
 const safeNext = (v: FormDataEntryValue | null) => safePath(String(v ?? '/'));
 
 export async function signInWithEmail(form: FormData) {
   const email = String(form.get('email') ?? '').trim();
-  const next = safeNext(form.get('next'));
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(`/login?next=${encodeURIComponent(next)}`, 'Enter a valid email address.');
+  const next = safeNext(form.get('next')), why = form.get('why');
+  const login = loginHref(next, isReason(why) ? why : undefined);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(login, 'Enter a valid email address.');
   const s = await db();
   const captchaToken = String(form.get('h-captcha-response') ?? '') || undefined;
-  if (process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && !captchaToken) back(`/login?next=${encodeURIComponent(next)}`, 'Tick the “I am human” box, then tap Email me a link.');
+  if (process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY && !captchaToken) back(login, 'Tick the “I am human” box, then tap Email me a link.');
   const { error } = await s.auth.signInWithOtp({ email, options: { emailRedirectTo: `${env.siteUrl}/auth/callback?next=${encodeURIComponent(next)}`, captchaToken } });
   if (error) {
     console.error('email sign-in failed', error.status, error.code, error.message);
-    if (error.code === 'captcha_failed') back(`/login?next=${encodeURIComponent(next)}`, 'The human check expired or failed. Tick it again, then tap Email me a link.');
+    if (error.code === 'captcha_failed') back(login, 'The human check expired or failed. Tick it again, then tap Email me a link.');
     const limited = error.status === 429 || /rate limit|security purposes/i.test(error.message);
-    back(`/login?next=${encodeURIComponent(next)}`, limited
+    back(login, limited
       ? 'Too many sign-in emails just now. Wait a minute and try again, or continue with Google.'
       : 'We couldn’t send the email. Try again in a minute, or continue with Google.');
   }
-  back(`/login?next=${encodeURIComponent(next)}`, `Check ${email} for a sign-in link.`, 'm');
+  back(login, `Check ${email} for a sign-in link.`, 'm');
 }
 
 export async function signInWithProvider(form: FormData) {

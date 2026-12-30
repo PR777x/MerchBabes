@@ -4,7 +4,7 @@
 
 The real backend for MerchBabes: accounts, the board, held payments, shipping labels and payouts. Built with Next.js 15, Supabase (Postgres, Auth, Storage), Stripe Connect and Shippo. It deploys to Vercel.
 
-> **Status.** Live at merchbabes.com on Firebase App Hosting. The database rules pass 263 automated checks against Postgres 16, and every push to `main` is type-checked and built by GitHub Actions before Firebase rolls it out.
+> **Status.** Live at merchbabes.com on Firebase App Hosting. The database rules pass 282 automated checks against Postgres 16, and every push to `main` is type-checked and built by GitHub Actions before Firebase rolls it out.
 >
 > **Tour dates.** `.github/workflows/import-shows.yml` runs `scripts/import-shows.mjs` every morning: every concert in PA, NJ, NY, DE, MD and DC for the next 6 months, nationwide dates for bands people follow or list merch for, and fan conventions. It needs repository secrets `TICKETMASTER_API_KEY` and `MB_IMPORT_TOKEN` (printed by the 0007 migration). Band bios come from Wikipedia and photos from Ticketmaster or Wikimedia Commons, filled in when a band page is first opened.
 >
@@ -50,7 +50,7 @@ update app_settings set value = 800 where key = 'fee_bps';  -- 8%
 You need accounts on **Supabase**, **Stripe**, **Shippo**, **Vercel** and **GitHub**. Stay in test mode everywhere until the full flow works.
 
 ### 1. Supabase
-1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`, `0005_beta_and_notifications.sql`, `0006_shows_profiles_follows.sql`, `0007_catalog_bands_reviews.sql`, `0008_fix_daily_jobs.sql`, `0009_faster_daily_jobs.sql`, `0010_pitlog_link.sql`, `0011_past_shows.sql`, `0012_showday_push_digest_traffic.sql`, `0013_trust_handoff_search.sql`, `0014_follow_people.sql`, `0015_admin_tools.sql`, `0016_notification_prefs.sql`, `0017_migration_log.sql`, `0018_launch_privacy.sql`.
+1. Create a project. In **SQL Editor**, run these in order: `supabase/migrations/0001_core.sql`, `0002_orders.sql`, `0003_storage.sql`, `0004_safety.sql`, `0005_beta_and_notifications.sql`, `0006_shows_profiles_follows.sql`, `0007_catalog_bands_reviews.sql`, `0008_fix_daily_jobs.sql`, `0009_faster_daily_jobs.sql`, `0010_pitlog_link.sql`, `0011_past_shows.sql`, `0012_showday_push_digest_traffic.sql`, `0013_trust_handoff_search.sql`, `0014_follow_people.sql`, `0015_admin_tools.sql`, `0016_notification_prefs.sql`, `0017_migration_log.sql`, `0018_launch_privacy.sql`, `0019_suspended_read_only.sql`, `0021_merge_duplicate_shows.sql`. (0020 was run in the live database and isn't in this repo.)
 2. **Authentication → Providers**: Email is on by default. Google and Apple are optional and need their own OAuth credentials. The sign-in buttons show a friendly error until they're configured.
 3. **Authentication → URL Configuration**: set the Site URL to your domain and add `https://YOUR-DOMAIN/auth/callback` (plus `http://localhost:3000/auth/callback` for local dev) to the redirect URLs.
 4. Sign in once on the deployed site, then make yourself admin:
@@ -106,7 +106,7 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 8. Trigger the cron by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://YOUR-DOMAIN/api/cron`.
 
 ### Database rule tests
-`supabase/tests/run.sh` runs 263 checks (who can read, write, accept, release and see addresses) against a **throwaway** local Postgres 16. Never run it against your Supabase project: it drops and recreates a database.
+`supabase/tests/run.sh` runs 282 checks (who can read, write, accept, release and see addresses) against a **throwaway** local Postgres 16. Never run it against your Supabase project: it drops and recreates a database.
 
 ---
 
@@ -122,6 +122,11 @@ npm run stripe:listen        # in a second terminal, needs the Stripe CLI
 | `src/app/actions/` | Every form submission. Each re-checks who's asking. |
 | `src/app/orders/[id]` | Address, payment, label, confirm, report: one page per order |
 | `/admin` | Disputes, stuck payouts, alerts |
+
+## One show, one page
+Ticketmaster's feed often lists one show twice, usually the box office and a resale copy. `src/lib/sameShow.ts` decides what counts as the same show: same date, same start time, same venue, same headliner. Early and late sets, and each night of a run, keep their own pages.
+- **New ones:** the import (`/api/import/catalog`) joins a second listing to the page we already have when it can compare the two. If the first listing is missing that day (postponed, out of range), its page and the wants on it are left alone, so a copy can still slip in now and then.
+- **Existing ones:** Actions → **List duplicate shows** prints them (read-only). `0021_merge_duplicate_shows.sql` adds the same list in the database, `merge_duplicate_shows()` to join them, and `undo_show_merge()` to put a merge back. Nothing is joined until someone runs that.
 
 ## Safety and legal
 - **Report this listing** on every want and drop. Reports go to `/admin`, where you can remove the listing, suspend the poster (the database then blocks them from posting, messaging, or starting orders, and takes their live listings down), or dismiss it.

@@ -95,6 +95,8 @@ export async function makeOffer(wantId: string, form: FormData) {
   const price = toCents(form.get('price'));
   if (!price) back(`/wants/${wantId}`, 'Enter your price as a dollar amount.');
   const s = await db();
+  const { data: now } = await s.from('wants').select('status').eq('id', wantId).maybeSingle();
+  if (now && now.status !== 'open') back(`/wants/${wantId}`, now.status === 'fulfilled' ? 'This want was just fulfilled, so there’s nothing left to grab.' : 'This want isn’t open any more.');
   if (await paymentsOn()) {
     const { data: me } = await s.from('profiles').select('payouts_ready').eq('id', user.id).single();
     if (!me?.payouts_ready) back(`/me`, 'Set up payouts before you offer to grab. That’s how you get paid.');

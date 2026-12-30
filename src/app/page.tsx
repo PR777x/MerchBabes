@@ -9,6 +9,8 @@ import { DateStub } from '@/components/DateStub';
 import { saveSearch } from '@/app/actions/searches';
 import { SubmitButton } from '@/components/SubmitButton';
 import { todayISO, dateRange, type Show } from '@/lib/shows';
+import { HOME_CITY, noJazz } from '@/lib/region';
+import { hotShows } from '@/lib/hot';
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const PAGE = 24, MAX = 96;
@@ -69,12 +71,16 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
     s.from('shows').select('id,name,starts_on,ends_on,city,venue').eq('status', 'listed')
       .or(allOf(`starts_on.gte.${t},ends_on.gte.${t}`, `name.ilike.*${q}*,lineup_key.like.*${q.toLowerCase()}*,venue.ilike.*${q}*`)).order('starts_on').limit(4),
   ]) : [{ data: null }, { data: null }];
-  const [{ count: wantCount }, { count: dropCount }, { data: fulfilled }, { data: upcoming }] = await Promise.all([
+  const [{ count: wantCount }, { count: dropCount }, { data: fulfilled }, hot, { data: soonest }] = await Promise.all([
     s.from('wants').select('id', { count: 'exact', head: true }).eq('status', 'open').or(liveDateFilter(null)),
     s.from('drops').select('id', { count: 'exact', head: true }).eq('status', 'available'),
     s.from('wants').select('id,artist,item,city').eq('status', 'fulfilled').order('created_at', { ascending: false }).limit(6),
-    s.from('shows').select('id,name,starts_on,ends_on,venue,city,going_count').eq('status', 'listed').or(`starts_on.gte.${t},ends_on.gte.${t}`).order('starts_on').limit(6),
+    hotShows(s, 6),
+    noJazz(s.from('shows').select('id,name,starts_on,ends_on,venue,city,going_count').eq('status', 'listed').or(allOf(`starts_on.gte.${t},ends_on.gte.${t}`, HOME_CITY)) as any).order('starts_on').limit(12),
   ]);
+  // The strip leads with shows fans here are into, and fills up with the next ones in the home states.
+  type Up = Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'venue' | 'city' | 'going_count'> & { wants?: number; followed?: string | null };
+  const upcoming: Up[] = [...hot, ...((soonest ?? []) as Up[]).filter((e) => !hot.some((h) => h.id === e.id))].slice(0, 6);
 
   const href = (over: Record<string, string | number | null>) => {
     const p = new URLSearchParams();
@@ -86,11 +92,12 @@ export default async function Board({ searchParams }: { searchParams: SP }) {
 
   // An empty board (launch week, or a quiet tab) leads with what's coming up instead of a blank grid.
   const emptyBoard = !list.length && !q && !filtersOn;
-  const circuit = upcoming?.length ? (
+  const circuit = upcoming.length ? (
         <section style={{ display: 'grid', gap: 10 }} aria-label="Upcoming shows">
           <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ fontSize: 28 }}>On the circuit</h2><Link className="mono" href="/shows" style={{ color: 'var(--ember)' }}>All shows →</Link></div>
-          <div className="circuit">{(upcoming as Pick<Show, 'id' | 'name' | 'starts_on' | 'ends_on' | 'venue' | 'city' | 'going_count'>[]).map((e) => (
-            <Link key={e.id} href={`/shows/${e.id}`}><DateStub date={e.starts_on} end={e.ends_on} /><div style={{ minWidth: 0 }}><div className="display" style={{ fontSize: 22 }}>{e.name}</div><div className="dim" style={{ fontSize: 13 }}>{e.city} · {dateRange(e)} · {e.going_count} going</div></div></Link>))}</div>
+          {hot.length > 0 && <p className="faint" style={{ margin: 0, fontSize: 13 }}>Shows fans here are into, then the next ones coming up.</p>}
+          <div className="circuit">{upcoming.map((e) => (
+            <Link key={e.id} href={`/shows/${e.id}`}><DateStub date={e.starts_on} end={e.ends_on} /><div style={{ minWidth: 0 }}><div className="display" style={{ fontSize: 22 }}>{e.name}</div><div className="dim" style={{ fontSize: 13 }}>{e.city} · {dateRange(e)} · {e.followed ? `Fans follow ${e.followed}` : `${e.wants ? `${e.wants} want${e.wants === 1 ? '' : 's'} · ` : ''}${e.going_count} going`}</div></div></Link>))}</div>
         </section>
   ) : null;
 

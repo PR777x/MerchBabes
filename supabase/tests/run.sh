@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 S=..
 P0="psql -X -q -v ON_ERROR_STOP=1"
-$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0019_suspended_read_only.sql && $P0 -d t -f $S/migrations/0019_suspended_read_only.sql && echo MIGRATIONS-OK || exit 1
+$P0 -c "drop database if exists t" -c "create database t" 2>/dev/null && $P0 -d t -f supabase_stub.sql && $P0 -d t -f $S/migrations/0001_core.sql && $P0 -d t -f $S/migrations/0002_orders.sql && $P0 -d t -f $S/migrations/0004_safety.sql && $P0 -d t -f $S/migrations/0005_beta_and_notifications.sql && $P0 -d t -f $S/migrations/0006_shows_profiles_follows.sql && $P0 -d t -f $S/migrations/0007_catalog_bands_reviews.sql && $P0 -d t -f $S/migrations/0008_fix_daily_jobs.sql && $P0 -d t -f $S/migrations/0009_faster_daily_jobs.sql && $P0 -d t -f $S/migrations/0010_pitlog_link.sql && $P0 -d t -f $S/migrations/0011_past_shows.sql && $P0 -d t -f $S/migrations/0012_showday_push_digest_traffic.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0013_trust_handoff_search.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0014_follow_people.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0015_admin_tools.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0016_notification_prefs.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0017_migration_log.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0018_launch_privacy.sql && $P0 -d t -f $S/migrations/0019_suspended_read_only.sql && $P0 -d t -f $S/migrations/0019_suspended_read_only.sql && $P0 -d t -f $S/migrations/0021_merge_duplicate_shows.sql && $P0 -d t -f $S/migrations/0021_merge_duplicate_shows.sql && echo MIGRATIONS-OK || exit 1
 P="psql -X -q -t -A -d t"
 A=aaaaaaaa-0000-0000-0000-000000000001; H=aaaaaaaa-0000-0000-0000-000000000002; X=aaaaaaaa-0000-0000-0000-000000000003
 pick(){ local o; o=$(cat); if echo "$o" | grep -q '^ERROR'; then echo "$o" | grep '^ERROR' | head -1; else echo "$o" | tail -1; fi; }
@@ -335,7 +335,7 @@ t "deal notices can't be switched off" '^1$' "$(svc "select count(*) from notifi
 t "other categories still arrive" '^1$' "$(svc "select count(*) from notifications where user_id='$A' and title='show news'")"
 # ---- 0017: migration log ----
 # (0003 makes the Supabase storage bucket, which this local Postgres doesn't have.)
-t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy','0019_suspended_read_only')")"
+t "every earlier migration is detected" '^16$' "$(svc "select count(*) from migration_log where name not in ('0003_storage','0018_launch_privacy','0019_suspended_read_only','0021_merge_duplicate_shows')")"
 t "this one logs itself, not as detected" '^f$' "$(svc "select detected from migration_log where name='0017_migration_log'")"
 t "migration log is server-only" 'permission denied' "$(as $A "select count(*) from migration_log")"
 # ---- 0018: launch privacy ----
@@ -398,3 +398,45 @@ t "suspended hero can still mark a deal handed over" '^$|[0-9a-f-]{36}' "$(as $B
 t "suspended hero can't send a photo check" 'suspended' "$(as $B "insert into photo_checks(order_id,author_id,photo_url) values ('$DBH','$B','https://x.test/p.jpg')")"
 t "admin can still change their things" '^1$' "$(svc "with u as (update shows set status='removed' where id='$SB' returning 1) select count(*) from u")"
 t "other people are unaffected" '^1$' "$(as $A "with u as (update shows set name='Price Night!' where id='$S2' returning 1) select count(*) from u")"
+# ---- 0021: one page per show ----
+t "the same-show rule agrees with the site's" '^0$' "$(node $S/../scripts/same-show.sql.mjs | $P 2>&1 | pick)"
+F1=aaaaaaaa-0000-0000-0000-0000000021a1; F2=aaaaaaaa-0000-0000-0000-0000000021a2; F3=aaaaaaaa-0000-0000-0000-0000000021a3
+$P -c "insert into auth.users(id,email) values ('$F1','m1@x'),('$F2','m2@x'),('$F3','m3@x')" -c "update profiles set adult_at=now() where id in ('$F1','$F2','$F3')" >/dev/null
+mk(){ $P -c "insert into shows(source,external_id,name,lineup,starts_on,doors,venue,address,city,ticket_url,status) values ('ticketmaster','$1','Deftones - Tour','{Deftones}','$2','$3','Forest Hills Stadium','1 Tennis Pl','Forest Hills, NY','$4','${5:-listed}') returning id" | pick; }
+BOX=$(mk G5mbox 2031-06-17 18:00 https://www.axs.com/e/1); RES=$(mk Z7r9mres 2031-06-17 18:00 https://www.ticketmaster.com/event/Z7r9mres)
+N2=$(mk G5mn2 2031-06-18 18:00 https://www.axs.com/e/2); EARLY=$(mk G5mearly 2031-06-17 14:00 https://www.axs.com/e/3)
+MW=$(as $F1 "insert into wants(owner_id,artist,item,show_id,show_date) values ('$F1','Deftones','Tee','$RES','2031-06-17') returning id")
+MD=$(as $F2 "insert into drops(hero_id,artist,item,price_cents,qty,availability,show_id) values ('$F2','Deftones','Poster',2000,1,'planned','$RES') returning id")
+as $F1 "insert into wants(owner_id,artist,item,show_id) values ('$F1','Deftones','Hat','$BOX'),('$F1','Deftones','Pin','$BOX'),('$F1','Deftones','Flag','$BOX'),('$F1','Deftones','Mug','$BOX')" >/dev/null
+as $F2 "insert into show_going(show_id,user_id,can_grab) values ('$RES','$F2',true),('$BOX','$F2',false)" >/dev/null
+as $F3 "insert into show_going(show_id,user_id) values ('$RES','$F3')" >/dev/null
+as $F3 "insert into merch_prices(show_id,user_id,item,price_cents) values ('$RES','$F3','Tee',4500)" >/dev/null
+as $F3 "insert into stock_reports(show_id,user_id,item,size,sold_out) values ('$RES','$F3','Tee','L',true)" >/dev/null
+as $F1 "insert into hero_requests(show_id,fan_id,hero_id,item) values ('$RES','$F1','$F2','Longsleeve')" >/dev/null
+svc "insert into pitlog_shows(user_id,pitlog_show_id,show_id) values ('$F3','plm','$RES')" >/dev/null
+SNAP="select md5(string_agg(x, '|' order by x)) from (select 'w'||id||show_id as x from wants where show_id is not null union all select 'd'||id||show_id from drops where show_id is not null union all select 'g'||user_id||show_id||can_grab from show_going union all select 'p'||id||show_id from merch_prices union all select 'k'||id||show_id from stock_reports union all select 'h'||id||show_id from hero_requests union all select 'l'||pitlog_show_id||show_id from pitlog_shows union all select 's'||id||status||going_count||coalesce(external_id,'')||coalesce(ticket_url,'')||coalesce(merged_into::text,'') from shows) z"
+ROWS="select (select count(*) from wants)||'|'||(select count(*) from drops)||'|'||(select count(*) from show_going)||'|'||(select count(*) from merch_prices)||'|'||(select count(*) from stock_reports)||'|'||(select count(*) from hero_requests)||'|'||(select count(*) from pitlog_shows)||'|'||(select count(*) from shows)"
+B4=$($P -c "$SNAP" | pick); R4=$($P -c "$ROWS" | pick)
+t "the list finds the copy, keeps the box office page, leaves the early set and second night" "^1\|$BOX\|$RES$" "$($P -c "select count(*)||'|'||min(kept_id::text)||'|'||min(copy_id::text) from duplicate_shows()")"
+t "listing changes nothing" "^$B4$" "$($P -c "$SNAP" | pick)"
+t "members can't list, merge or undo" 'permission denied' "$(as $F1 "select merge_duplicate_shows()")$(as $F1 "select * from duplicate_shows()" | grep -v 'permission denied')$(as $F1 "select undo_show_merge(gen_random_uuid())" | grep -v 'permission denied')"
+MSG=$($P -c "select merge_duplicate_shows()" | pick); BATCH=$(echo "$MSG" | grep -oE '[0-9a-f-]{36}')
+t "merge joins one page and says how to undo" '^1 extra pages joined.*undo_show_merge' "$MSG"
+t "wants, drops, prices, stock, asks and Pit Log links moved" "^5\|1\|1\|1\|1\|1$" "$($P -c "select (select count(*) from wants where show_id='$BOX')||'|'||(select count(*) from drops where show_id='$BOX')||'|'||(select count(*) from merch_prices where show_id='$BOX')||'|'||(select count(*) from stock_reports where show_id='$BOX')||'|'||(select count(*) from hero_requests where show_id='$BOX')||'|'||(select count(*) from pitlog_shows where show_id='$BOX')")"
+t "someone going on both pages counts once, and still offers to grab" '^2\|true$' "$($P -c "select going_count||'|'||(select can_grab from show_going where show_id='$BOX' and user_id='$F2') from shows where id='$BOX'")"
+t "not one row was deleted" "^${R4//|/\\|}$" "$($P -c "$ROWS" | pick)"
+t "the copy is hidden and its old link leads to the kept page" "^0\|$BOX$" "$(anon "select (select count(*) from shows where id='$RES')||'|'||merged_show('$RES')")"
+t "other shows have no forwarding" '^t$' "$(anon "select merged_show('$BOX') is null and merged_show('$N2') is null and merged_show(gen_random_uuid()) is null")"
+t "a second merge finds nothing" 'Nothing to join' "$($P -c "select merge_duplicate_shows()")"
+t "the daily import doesn't bring the copy back" '"skipped": 1' "$(anon "select import_catalog('$TOK','[{\"id\":\"Z7r9mres\",\"name\":\"Deftones - Tour\",\"lineup\":[\"Deftones\"],\"date\":\"2031-06-17\",\"time\":\"18:00\",\"venue\":\"Forest Hills Stadium\",\"city\":\"Forest Hills, NY\"}]'::jsonb)")"
+t "undo reports one page" '^1 pages put back' "$($P -c "select undo_show_merge('$BATCH')")"
+t "undo puts back exactly what was there" "^$B4$" "$($P -c "$SNAP" | pick)"
+t "undoing twice does nothing" '^0 pages' "$($P -c "select undo_show_merge('$BATCH')")"
+FAN=$(as $F3 "insert into shows(created_by,name,lineup,starts_on,doors,venue,address,city) values ('$F3','Deftones with friends','{Deftones}','2031-06-18','18:00','Forest Hills Stadium','1 Tennis Pl','Forest Hills, NY') returning id")
+t "a page a fan made is never joined to anything, or anything to it" "^0$" "$($P -c "select count(*) from duplicate_shows() where '$FAN' in (kept_id::text, copy_id::text)")"
+RES2=$(mk Z7r9mres2 2031-06-17 18:00 https://www.ticketmaster.com/event/Z7r9mres2 cancelled); $P -c "update shows set status='cancelled' where id='$BOX'" >/dev/null
+MSG=$($P -c "select merge_duplicate_shows()" | pick)
+t "three pages become one, and the box office's cancellation wins" '^2 extra pages.*' "$MSG"
+t "the kept page still says cancelled" '^cancelled$' "$(anon "select status from shows where id='$BOX'")"
+$P -c "delete from auth.users where id='$F2'" >/dev/null 2>&1
+t "someone deleting their account doesn't take the joined show with them" "^1\|$BOX$" "$($P -c "select (select count(*) from shows where id='$BOX')||'|'||merged_show('$RES2')")"

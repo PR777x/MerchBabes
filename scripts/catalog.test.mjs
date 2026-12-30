@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEvent, parseArtist, pickImage, isCon, norm, windows } from './catalog.mjs';
+import { parseEvent, parseArtist, pickImage, isCon, norm, windows, batchesByDate } from './catalog.mjs';
 
 const ev = (over = {}) => ({
   id: 'G5v', name: 'Ghost: Skeletour', url: 'https://www.ticketmaster.com/event/1',
@@ -46,4 +46,11 @@ test('helpers', () => {
   assert.equal(pickImage([{ ratio: '16_9', width: 1024, fallback: true, url: 'https://s1.ticketm.net/dam/c/x.jpg' }, { ratio: '16_9', width: 1024, url: 'https://s1.ticketm.net/dam/a/real.jpg' }]), 'https://s1.ticketm.net/dam/a/real.jpg');
   const w = windows(new Date('2031-01-01T00:00:00Z'), new Date('2031-03-02T00:00:00Z'), 30);
   assert.equal(w.length, 2);
+});
+test('batches never split a night, so both listings of a show are looked at together', () => {
+  const day = (date, n) => Array.from({ length: n }, (_, i) => ({ id: `${date}-${i}`, date, time: '19:00' }));
+  const b = batchesByDate([...day('2031-01-02', 5), ...day('2031-01-01', 6), ...day('2031-01-03', 25)], 10);
+  assert.deepEqual(b.map((x) => x.length), [6, 5, 10, 10, 5]);
+  assert.equal(b.flat().length, 36); assert.ok(b[0].every((e) => e.date === '2031-01-01'));
+  assert.deepEqual(batchesByDate([]), []);
 });

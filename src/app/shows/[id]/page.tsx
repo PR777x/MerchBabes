@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { currentUser, db } from '@/lib/supabase/server';
 import { isAdmin } from '@/lib/supabase/admin';
 import { people } from '@/lib/people';
 import { addBoothPhotos, removeBoothPhoto, setGoing, setShowCancelled } from '@/app/actions/shows';
 import { setListingRemoved } from '@/app/actions/safety';
-import { KINDS, SHOW_COLS, dateRange, timeLabel, isPast, todayISO, type Show } from '@/lib/shows';
+import { KINDS, SHOW_COLS, dateRange, timeLabel, isPast, mergedInto, todayISO, type Show } from '@/lib/shows';
 import { bandHref } from '@/lib/slug';
 import { ago } from '@/lib/format';
 import { env } from '@/lib/env';
@@ -23,6 +23,7 @@ import { trustFor } from '@/lib/trust';
 import { ReportForm } from '@/components/ReportForm';
 import { PriceBoard, type Price, type Stock } from '@/components/PriceBoard';
 import { SubmitButton } from '@/components/SubmitButton';
+import { loginHref } from '@/lib/signInReason';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -42,12 +43,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ShowPage({ params, searchParams }: Props) {
   const [{ id }, sp, user] = await Promise.all([params, searchParams, currentUser()]);
   const e = await load(id);
+  if (!e || e.status === 'removed') { const kept = await mergedInto(await db(), id); if (kept) redirect(`/shows/${kept}`); }
   if (!e || (e.status === 'removed' && !user)) notFound();
   const s = await db();
   const path = `/shows/${id}`;
   const [{ data: goingRows }, { data: wants }, { data: drops }, { data: photos }, { data: me }, adminUser] = await Promise.all([
     user ? s.from('show_going').select('user_id,can_grab').eq('show_id', id).eq('user_id', user.id) : Promise.resolve({ data: [] }),
-    s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at').eq('show_id', id).in('status', ['open', 'claimed']).order('created_at', { ascending: false }).limit(48),
+    s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at').eq('show_id', id).in('status', ['open', 'claimed', 'fulfilled']).order('created_at', { ascending: false }).limit(96),
     s.from('drops').select('id,artist,item,price_cents,qty,availability,sizes,show_name,city,show_date,photo_urls,status,created_at').eq('show_id', id).eq('status', 'available').order('created_at', { ascending: false }).limit(48),
     s.from('show_photos').select('id,user_id,url,created_at').eq('show_id', id).order('created_at').limit(60),
     user ? s.from('profiles').select('home_metro').eq('id', user.id).maybeSingle() : Promise.resolve({ data: null }),
@@ -55,9 +57,10 @@ export default async function ShowPage({ params, searchParams }: Props) {
   ]);
   // Wants typed in by hand for the same band on the same date count too, even if not tied to this listing.
   const loose = e.lineup.length ? (await s.from('wants').select('id,artist,item,size,max_cents,show_name,city,show_date,photo_url,status,created_at')
-    .is('show_id', null).eq('status', 'open').eq('show_date', e.starts_on)
+    .is('show_id', null).in('status', ['open', 'fulfilled']).eq('show_date', e.starts_on)
     .or(e.lineup.slice(0, 8).map((a) => `artist.ilike."${a.replace(/["\\%_*]/g, '')}"`).join(',')).limit(24)).data ?? [] : [];
   const allWants = [...(wants ?? []), ...loose.filter((x: { id: string }) => !(wants ?? []).some((w: { id: string }) => w.id === x.id))];
+  const filled = allWants.filter((w: { status: string }) => w.status === 'fulfilled'), stillWanted = allWants.filter((w: { status: string }) => w.status !== 'fulfilled');
   const [{ data: priceRows }, { data: stockRows }] = await Promise.all([
     s.from('merch_prices').select('id,user_id,item,price_cents,note,created_at').eq('show_id', id).order('created_at', { ascending: false }).limit(200),
     s.from('stock_reports').select('item,size,sold_out,created_at').eq('show_id', id).order('created_at', { ascending: false }).limit(300),
@@ -100,7 +103,7 @@ export default async function ShowPage({ params, searchParams }: Props) {
                   <form action={setGoing.bind(null, id, 'going', path)}><SubmitButton className="going big" pendingText="…">I’m going</SubmitButton></form>
                   <form action={setGoing.bind(null, id, 'grab', path)}><SubmitButton className="btn ghost sm" pendingText="…">Going, and I can grab merch</SubmitButton></form>
                 </>)}
-            {!user && live && <Link className="going big" href={`/login?next=${enc(path)}`}>I’m going</Link>}
+            {!user && live && <Link className="going big" href={loginHref(path, 'going')}>I’m going</Link>}
             {e.ticket_url && <a className="btn sm" href={e.ticket_url} target="_blank" rel="noopener noreferrer">Tickets ›</a>}
             {mine && e.starts_on <= todayISO() && (e.ends_on ?? e.starts_on) >= todayISO() && <Link className="btn sm" href="/tonight">Show night mode</Link>}
             <a className="btn ghost sm" href={`${path}/calendar`}>Add to calendar</a>
@@ -143,8 +146,9 @@ export default async function ShowPage({ params, searchParams }: Props) {
       </section>
 
       <section style={{ display: 'grid', gap: 12 }}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Wants for this show · {allWants.length}</h2>{live && <Link className="btn sm" href={`/wants/new?${prefill}`}>Post a want for this show</Link>}</div>
-        {allWants.length ? <div className="grid">{allWants.map((w: any) => <WantCard key={w.id} w={w} />)}</div> : <p className="faint" style={{ margin: 0 }}>No wants tied to this show yet.</p>}
+        <div className="row" style={{ justifyContent: 'space-between' }}><h2>Wants for this show · {stillWanted.length}</h2>{live && <Link className="btn sm" href={`/wants/new?${prefill}`}>Post a want for this show</Link>}</div>
+        {stillWanted.length ? <div className="grid">{stillWanted.map((w: any) => <WantCard key={w.id} w={w} />)}</div> : <p className="faint" style={{ margin: 0 }}>{filled.length ? 'Nothing left to grab. Every want for this show is fulfilled.' : 'No wants tied to this show yet.'}</p>}
+        {filled.length > 0 && <><h3>Fulfilled by heroes · {filled.length}</h3><div className="grid">{filled.map((w: any) => <WantCard key={w.id} w={w} />)}</div></>}
       </section>
 
       <section style={{ display: 'grid', gap: 12 }}>

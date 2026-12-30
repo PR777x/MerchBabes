@@ -465,6 +465,7 @@ details.past > summary::before { content: '▸'; color: var(--faint); } details.
 /* Sign-in page: one narrow column (Google's button tops out at 400px, so everything matches it). */
 .auth { max-width: 432px; }
 .auth > * { width: 100%; }
+.auth h1 { font-size: 44px; overflow-wrap: anywhere; }
 .or { display: flex; align-items: center; gap: 12px; color: var(--faint); font-family: var(--font-mono), monospace; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .auth-email { display: grid; gap: 14px; }

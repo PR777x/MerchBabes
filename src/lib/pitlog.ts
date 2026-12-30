@@ -111,7 +111,7 @@ export async function pushGoingToPitlog(userId: string, showId: string) {
   const uid = await linkOf(userId);
   if (!uid) return;
   const svc = admin();
-  const { data: s } = await svc.from('shows').select('name,lineup,starts_on,ends_on,venue,city').eq('id', showId).maybeSingle();
+  const { data: s } = await svc.from('shows').select('name,lineup,starts_on,ends_on,venue,city').eq('id', showId).neq('status', 'removed').maybeSingle();
   if (!s || (s.ends_on ?? s.starts_on) < todayISO()) return;
   const r = await callPitlog<{ id?: string }>({ op: 'upsert', pitlog_uid: uid, mb_show_id: showId,
     show: { date: s.starts_on, endDate: s.ends_on ?? '', lineup: s.lineup?.length ? s.lineup : [s.name], venue: s.venue, city: s.city, tour: s.name } });
@@ -123,6 +123,9 @@ export async function pushNotGoingToPitlog(userId: string, showId: string) {
   const uid = await linkOf(userId);
   if (!uid) return;
   await callPitlog({ op: 'remove', pitlog_uid: uid, mb_show_id: showId });
+  // Pit Log may know this show by the id of a page that was joined to it. (No such column before SQL 0021: nothing to do.)
+  const { data: copies } = await admin().from('shows').select('id').eq('merged_into', showId).limit(5);
+  for (const c of copies ?? []) await callPitlog({ op: 'remove', pitlog_uid: uid, mb_show_id: c.id });
   await admin().from('pitlog_shows').delete().eq('user_id', userId).eq('show_id', showId);
 }
 

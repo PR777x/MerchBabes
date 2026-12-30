@@ -1,0 +1,22 @@
+# Lists upcoming shows that have more than one page. Read-only. Actions tab → "List duplicate shows" → Run workflow.
+name: List duplicate shows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: List
+        run: node scripts/list-duplicates.mjs
+        env:
+          MB_IMPORT_TOKEN: ${{ secrets.MB_IMPORT_TOKEN }}

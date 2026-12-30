@@ -53,11 +53,11 @@ edit → push to main → GitHub Actions "Lockfile and build check" (tests, type
 
 ## Database changes (the SQL routine)
 
-Every database change is a numbered file in `supabase/migrations/` (0001 → 0018 so far). They are **not applied automatically**:
+Every database change is a numbered file in `supabase/migrations/` (0001 → 0021 so far; 0020 was run in the live database and isn't in this repo). They are **not applied automatically**:
 
-1. Write the next file, e.g. `0019_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`). **End it with the log line**, so Admin → Changes knows it was run:
+1. Write the next file, e.g. `0022_something.sql`. Make it safe to run twice (`create … if not exists`, `drop policy if exists` before `create policy`, `create or replace function`). **End it with the log line**, so Admin → Changes knows it was run:
    ```sql
-   insert into public.migration_log (name) values ('0019_something') on conflict (name) do nothing;
+   insert into public.migration_log (name) values ('0022_something') on conflict (name) do nothing;
    ```
 2. Add it to `supabase/tests/run.sh` (it runs every migration twice to prove that) and add checks for the new rules at the bottom.
 3. Run the tests locally (below), push the code.
@@ -87,7 +87,7 @@ Phone alerts need `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; withou
 
 ### Database rule tests
 
-`supabase/tests/run.sh` runs 263 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
+`supabase/tests/run.sh` runs 282 checks (who can read, write, accept, see what) against a **throwaway local Postgres 16**. It drops and recreates its own database, so **never point it at the real Supabase project**.
 
 ---
 
@@ -97,7 +97,9 @@ Phone alerts need `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; withou
 |---|---|---|
 | **Import shows** (`.github/workflows/import-shows.yml`) | Daily 5:23 AM Eastern, or run it by hand from the Actions tab | Pulls Ticketmaster shows (PA, NJ, NY, DE, MD, DC for 180 days, plus nationwide dates for followed bands and cons), then calls `/api/import/daily`, which: updates band counts, sends show reminders and "show's over" nudges, sends the morning email roundup, clears stand-in band photos, and deletes old activity and error logs |
 
-It needs the GitHub secrets `TICKETMASTER_API_KEY` and `MB_IMPORT_TOKEN`. If Admin → Health says the import is overdue, check this workflow first.
+**List duplicate shows** (`.github/workflows/list-duplicates.yml`) is read-only and runs only by hand: it prints upcoming shows that have more than one page.
+
+The import needs the GitHub secrets `TICKETMASTER_API_KEY` and `MB_IMPORT_TOKEN`. If Admin → Health says the import is overdue, check this workflow first.
 
 ## Secrets and settings (names only)
 

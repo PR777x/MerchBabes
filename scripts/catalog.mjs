@@ -65,3 +65,16 @@ export function windows(from, to, days) {
   return out;
 }
 export const tmTime = (d) => d.toISOString().slice(0, 19) + 'Z';
+
+/** Batches of at most `max`, split between dates, so every listing of one night travels together and copies can be spotted. */
+export function batchesByDate(events, max = 400) {
+  const byDate = new Map();
+  for (const e of [...events].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);
+  const out = [];
+  for (const day of byDate.values()) {
+    const last = out[out.length - 1];
+    if (last && last.length + day.length <= max) last.push(...day);
+    else for (let i = 0; i < day.length; i += max) out.push(day.slice(i, i + max)); // a day over `max` splits by start time
+  }
+  return out;
+}

@@ -68,3 +68,10 @@ export async function pickableShows(s: any, includeId?: string | null) {
     search: [r.name, r.lineup.join(' '), r.venue, r.city, r.starts_on].join(' ').toLowerCase(),
   }));
 }
+
+/** The page a copy of a show was joined to, for old links to the copy. Null for anything else, and before SQL 0021 is pasted. */
+export async function mergedInto(s: { rpc: (fn: string, args: Record<string, unknown>) => any }, id: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const { data, error } = await s.rpc('merged_show', { p_show: id });
+  return error || typeof data !== 'string' ? null : data;
+}

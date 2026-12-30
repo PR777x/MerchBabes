@@ -21,18 +21,19 @@ import { FollowButton, followedSet } from '@/components/FollowButton';
 import { BetaNote } from '@/components/BetaNote';
 import { TrustLine } from '@/components/Trust';
 import { trustFor } from '@/lib/trust';
+import { loginHref } from '@/lib/signInReason';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 type Offer = { id: string; hero_id: string; price_cents: number; note: string; status: string; created_at: string };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const { data: w } = await (await db()).from('wants').select('artist,item,max_cents,show_name,city').eq('id', id).maybeSingle();
+  const { data: w } = await (await db()).from('wants').select('artist,item,max_cents,show_name,city,status').eq('id', id).maybeSingle();
   if (!w) return { title: 'Not found · MerchBabes' };
   const where = [w.show_name, w.city].filter(Boolean).join(' · ');
   return {
     title: `${w.artist} — ${w.item} · MerchBabes`,
-    description: `Wanted: ${w.artist} ${w.item}${w.max_cents ? `, up to ${usd(w.max_cents)}` : ''}${where ? ` · ${where}` : ''}. Going to the show? Offer to grab it.`,
+    description: `Wanted: ${w.artist} ${w.item}${w.max_cents ? `, up to ${usd(w.max_cents)}` : ''}${where ? ` · ${where}` : ''}. ${w.status === 'open' ? 'Going to the show? Offer to grab it.' : w.status === 'fulfilled' ? 'A hero already got it to the fan.' : 'No longer looking.'}`,
   };
 }
 
@@ -62,6 +63,12 @@ export default async function WantPage({ params, searchParams }: Props) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   const showPassed = !!w.show_date && w.show_date < today && ['open', 'cancelled'].includes(w.status);
 
+  // What anyone but the owner sees once a want is no longer open: nothing left to offer on, and somewhere to go next.
+  const closed = <>
+    <p style={{ margin: 0 }}>{w.status === 'fulfilled' ? <><b>This want is fulfilled.</b> A hero got it to the fan.</> : w.status === 'claimed' ? 'A hero is already grabbing this one.' : `This want was ${w.status}.`}</p>
+    <p className="dim" style={{ margin: 0 }}>{w.show_id ? <><Link href={`/shows/${w.show_id}`} style={{ color: 'var(--ember)' }}>See the show</Link> or <Link href={bandHref(w.artist)} style={{ color: 'var(--ember)' }}>more {w.artist} merch</Link>.</> : <>See <Link href={bandHref(w.artist)} style={{ color: 'var(--ember)' }}>more {w.artist} merch</Link>.</>}</p>
+  </>;
+
   return (
     <div className="wrap page">
       <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -89,7 +96,9 @@ export default async function WantPage({ params, searchParams }: Props) {
           </section>}
 
           <section className="panel">
-            {!user ? <p style={{ margin: 0 }}><Link href={`/login?next=${path}`} style={{ color: 'var(--ember)' }}>Sign in</Link> to offer to grab this.</p>
+            {!user ? (w.status === 'open'
+              ? <p style={{ margin: 0 }}><Link href={loginHref(path, 'offer')} style={{ color: 'var(--ember)' }}>Sign in</Link> to offer to grab this.</p>
+              : closed)
             : mine ? (
               w.status === 'open' ? <>
                 <h3>Offers from heroes · {pending.length}</h3>
@@ -110,7 +119,7 @@ export default async function WantPage({ params, searchParams }: Props) {
               myOffer.status === 'accepted' && order ? <p style={{ margin: 0 }}>Your offer was accepted. <Link href={`/orders/${order.id}`} style={{ color: 'var(--ember)' }}>Open the order →</Link></p>
               : <><h3>Your offer is in</h3><p className="dim" style={{ margin: 0 }}>{usd(myOffer.price_cents)}{myOffer.note ? ` · ${myOffer.note}` : ''}. The fan will accept or decline.</p>
                 <form action={setOfferStatus.bind(null, id, myOffer.id, 'withdrawn')}><SubmitButton className="btn danger sm">Withdraw offer</SubmitButton></form></>
-            ) : w.status !== 'open' ? <p className="dim" style={{ margin: 0 }}>{w.status === 'claimed' ? 'Another hero is grabbing this one.' : `This want is ${w.status}.`}</p>
+            ) : w.status !== 'open' ? closed
             : !canOffer ? <p style={{ margin: 0 }}>Going to this show? <Link href="/me/settings#payouts" style={{ color: 'var(--ember)' }}>Set up payouts</Link> first so you can get paid, then offer to grab it.</p>
             : <form action={makeOffer.bind(null, id)} style={{ display: 'grid', gap: 12 }}>
                 <h3>Be the hero</h3>
@@ -136,7 +145,7 @@ export default async function WantPage({ params, searchParams }: Props) {
           <FollowButton artist={w.artist} following={followed.has(w.artist.toLowerCase())} returnTo={path} signedIn={!!user} />
           {user && !mine && <ReportForm kind="want" id={id} returnTo={path} />}
         </div>
-        <Thread kind="want" id={id} userId={user?.id ?? null} returnTo={path} names={p.names} handles={p.handles} canPost={canPost} closedNote="Offer to grab this want to join the thread." />
+        <Thread kind="want" id={id} userId={user?.id ?? null} returnTo={path} names={p.names} handles={p.handles} canPost={canPost} closedNote={w.status === 'open' ? 'Offer to grab this want to join the thread.' : 'Only the fan and the hero on this want can see the thread.'} />
       </div>
     </div>
   );

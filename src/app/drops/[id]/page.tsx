@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { tablePrice } from '@/lib/catalog';
 import { TablePriceNote } from '@/components/TablePrice';
 import Link from 'next/link';
+import { loginHref } from '@/lib/signInReason';
 import { bandHref } from '@/lib/slug';
 import { notFound } from 'next/navigation';
 import { db, currentUser } from '@/lib/supabase/server';
@@ -78,7 +79,7 @@ export default async function DropPage({ params, searchParams }: Props) {
           <TablePriceNote tp={tp} asking={d.price_cents} kind="drop" />
 
           <section className="panel">
-            {!user ? <p style={{ margin: 0 }}><Link href={`/login?next=${path}`} style={{ color: 'var(--ember)' }}>Sign in</Link> to claim this.</p>
+            {!user ? <p style={{ margin: 0 }}><Link href={loginHref(path, 'claim')} style={{ color: 'var(--ember)' }}>Sign in</Link> to claim this.</p>
             : mine ? <>
                 <h3>Claims · {pending.length}</h3>
                 {pending.length ? <div className="list">{pending.map((c) => (

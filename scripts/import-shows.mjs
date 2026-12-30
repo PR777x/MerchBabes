@@ -4,7 +4,7 @@
 //   MB_IMPORT_TOKEN       the code printed when the 0007 database update ran
 //   STATES (optional)     state codes to sweep for all concerts, default PA,NJ,NY,DE,MD,DC
 //   DAYS (optional)       how far ahead to sweep, default 180
-import { parseEvent, parseArtist, isCon, norm, windows, tmTime } from './catalog.mjs';
+import { parseEvent, parseArtist, isCon, norm, windows, tmTime, batchesByDate } from './catalog.mjs';
 
 const KEY = process.env.TICKETMASTER_API_KEY, TOKEN = process.env.MB_IMPORT_TOKEN;
 const SITE = (process.env.SITE_URL || 'https://merchbabes.com').replace(/\/$/, '');
@@ -88,10 +88,10 @@ console.log(`cons: ${events.size} events total, ${calls} calls`);
 
 // 4. Save: band details first, then tour dates, in batches.
 const A = [...artists.values()], E = [...events.values()];
-const totals = { new: 0, updated: 0, linked: 0, skipped: 0 };
+const totals = { new: 0, updated: 0, linked: 0, skipped: 0, joined: 0 }; // joined: second listings of a show that already has a page
 for (let i = 0; i < A.length; i += 400) await site('/api/import/catalog', { events: [], artists: A.slice(i, i + 400) });
-for (let i = 0; i < E.length; i += 400) {
-  const r = await site('/api/import/catalog', { events: E.slice(i, i + 400), artists: [] });
+for (const batch of batchesByDate(E)) {
+  const r = await site('/api/import/catalog', { events: batch, artists: [] });
   for (const k of Object.keys(totals)) totals[k] += r?.[k] ?? 0;
 }
 const daily = await site('/api/import/daily', {});

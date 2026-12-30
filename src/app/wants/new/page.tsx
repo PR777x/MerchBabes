@@ -11,9 +11,11 @@ export const metadata = { title: 'Post a want · MerchBabes' };
 const pick = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 
 export default async function NewWant({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireUser('/wants/new');
   const sp = await searchParams;
   const showId = typeof sp.show_id === 'string' ? sp.show_id : null;
+  // Signing in comes back to the same form, with the show and band still filled in.
+  const keep = new URLSearchParams(['show_id', 'artist'].flatMap((k) => (typeof sp[k] === 'string' ? [[k, (sp[k] as string).slice(0, 80)]] : []))).toString();
+  await requireUser(`/wants/new${keep ? `?${keep}` : ''}`);
   const [pay, shows] = await Promise.all([paymentsOn(), pickableShows(await db(), showId)]);
   const d = { show_id: showId, artist: pick(sp.artist, 80), item: pick(sp.item, 120), show_name: pick(sp.show, 100), city: pick(sp.city, 60), venue: pick(sp.venue, 100), show_date: /^\d{4}-\d{2}-\d{2}$/.test(String(sp.date)) ? String(sp.date) : null };
   return (
